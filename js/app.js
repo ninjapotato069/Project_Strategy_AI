@@ -9,21 +9,31 @@ import { initUpdates, onUpdate, updates, check, applyUpdate, apkUpdate, android 
 
 const REPO = "https://github.com/ninjapotato069/Project_Strategy_AI";
 const $view = document.getElementById("view");
-const TRACKS = ["ai", "consult", "pm"];
-const PEN = { ai: "pen-ai", consult: "pen-consult", pm: "pen-pm" };
-const TRACK_HOME = { ai: "#/ai", consult: "#/consult/toolkit", pm: "#/pm" };
+const REPO_SLUG = "ninjapotato069/Project_Strategy_AI";
+const TRACKS = ["ai", "consult", "pm", "data"];
+const PEN = { ai: "pen-ai", consult: "pen-consult", pm: "pen-pm", data: "pen-data" };
+const TRACK_HOME = { ai: "#/ai", consult: "#/consult/toolkit", pm: "#/pm", data: "#/data" };
+const TRACK_SHORT = { ai: "AI", consult: "Consulting", pm: "PM", data: "Data & BA" };
 const SLOT_LABELS = ["Morning drop", "Midday drop", "Evening drop", "Night drop"];
 
 let LIB = null;
 let FEED = null;
+let INBOX = null; // data/inbox.json: what the refresh did with dropped words
+const QA_CATS = new Set(); // "track|category" for interview-question categories
+const NAMES = new Map(); // normalised card name or alias -> card id, to spot words that are already cards
 const CARDS = new Map();
-const BY_TRACK = { ai: [], consult: [], pm: [] };
+const BY_TRACK = { ai: [], consult: [], pm: [], data: [] };
 const BY_CAT = new Map();
-const NEW_ORDER = { ai: [], consult: [], pm: [] };
+const NEW_ORDER = { ai: [], consult: [], pm: [], data: [] };
 let SESSION = null;
 let LAST_MISTAKES = [];
 let TICK = null;
-const UI = { cat: { ai: "All", consult: "All", pm: "All" }, q: { ai: "", consult: "", pm: "" }, mathTopic: "", pmTopic: "" };
+const UI = { cat: { ai: "All", consult: "All", pm: "All", data: "All" }, q: { ai: "", consult: "", pm: "", data: "" }, topic: { math: "", pm: "", data: "" } };
+const DRILL_META = {
+  math: { title: "Case maths sprint", short: "Case maths", tab: "consult", pen: "pen-consult", track: "consult" },
+  pm: { title: "Formula sprint", short: "Formula sprint", tab: "pm", pen: "pen-pm", track: "pm" },
+  data: { title: "Analytics maths sprint", short: "Analytics maths", tab: "data", pen: "pen-data", track: "data" },
+};
 
 // ---------------------------------------------------------------- helpers
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -78,7 +88,7 @@ function dueIn(ts) {
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 function askClaude(term, track = "ai") {
-  const ctx = { ai: "an AI and agentic-AI", consult: "a strategy-consulting", pm: "a programme/project management and Lean Six Sigma" }[track] || "an AI";
+  const ctx = { ai: "an AI and agentic-AI", consult: "a strategy-consulting", pm: "a programme/project management and Lean Six Sigma", data: "a data analyst and business analyst" }[track] || "an AI";
   const prompt = `Explain "${term}" for ${ctx} interview: what it is, how it works, a real business example, common misconceptions, and two likely interview questions with crisp model answers.`;
   return "https://claude.ai/new?q=" + enc(prompt);
 }
@@ -117,12 +127,17 @@ async function fetchJSON(url) {
 function indexLibrary() {
   CARDS.clear();
   BY_CAT.clear();
+  QA_CATS.clear();
+  NAMES.clear();
   TRACKS.forEach((t) => (BY_TRACK[t] = []));
   const custom = St.state().custom.map((c) => ({ aka: [], lvl: 2, ...c, track: "ai", cat: "My additions" }));
   const all = [...LIB.cards, ...custom];
   for (const c of all) {
+    if (!BY_TRACK[c.track]) continue; // a track this app version doesn't know
     CARDS.set(c.id, c);
     BY_TRACK[c.track].push(c.id);
+    if (isQA(c)) QA_CATS.add(`${c.track}|${c.cat}`);
+    else for (const n of [c.term, shortTerm(c.term), ...(c.aka || [])]) { const k = normTerm(n); if (k && !NAMES.has(k)) NAMES.set(k, c.id); }
     const k = `${c.track}|${c.cat}`;
     if (!BY_CAT.has(k)) BY_CAT.set(k, []);
     BY_CAT.get(k).push(c.id);
@@ -136,7 +151,11 @@ function indexLibrary() {
   }
   St.setLibrary({ cards: all });
 }
-const catsOf = (t) => [...LIB.tracks[t].cats, ...(t === "ai" && St.state().custom.length ? ["My additions"] : [])];
+const isQA = (c) => c?.kind === "qa";
+const catsOf = (t) => [...(LIB.tracks[t]?.cats || []).filter((c) => !QA_CATS.has(`${t}|${c}`)), ...(t === "ai" && St.state().custom.length ? ["My additions"] : [])];
+const qaCatsOf = (t) => (LIB.tracks[t]?.cats || []).filter((c) => QA_CATS.has(`${t}|${c}`));
+const learnIds = (t) => (BY_TRACK[t] || []).filter((id) => !isQA(CARDS.get(id)));
+const qaIds = (t) => qaCatsOf(t).flatMap((c) => BY_CAT.get(`${t}|${c}`) || []);
 const byLevel = (ids) => ids.slice().sort((a, b) => CARDS.get(a).lvl - CARDS.get(b).lvl);
 
 function slotNow() {
@@ -151,7 +170,7 @@ function currentDrop() {
   }
   const k = dayKey(), slot = slotNow();
   const rng = rngFrom(`drop-${k}-${slot}`);
-  const cards = [...sample(rng, BY_TRACK.ai, 3), ...sample(rng, BY_TRACK.consult, 2), ...sample(rng, BY_TRACK.pm, 2)];
+  const cards = [...sample(rng, learnIds("ai"), 3), ...sample(rng, learnIds("consult"), 2), ...sample(rng, learnIds("pm"), 1), ...sample(rng, learnIds("data"), 2)];
   return { id: `${k}-${slot}-local`, label: SLOT_LABELS[slot], cards, case: pick(rng, LIB.cases).id, guess: pick(rng, LIB.guesses).id, why: {} };
 }
 
@@ -252,6 +271,8 @@ const ROUTES = [
   [/^#\/ai(?:\/(learn|quiz|buzz))?$/, (m) => viewTrack("ai", m[1] || "learn")],
   [/^#\/pm(?:\/(learn|quiz|drill))?$/, (m) => viewTrack("pm", m[1] || "learn")],
   [/^#\/consult(?:\/(cases|guess|toolkit|math))?$/, (m) => viewConsult(m[1] || "cases")],
+  [/^#\/data(?:\/(learn|interview|quiz|drill))?$/, (m) => viewData(m[1] || "learn")],
+  [/^#\/inbox$/, () => viewInbox()],
   [/^#\/me$/, () => viewMe()],
   [/^#\/card\/(.+)$/, (m) => viewCard(decodeURIComponent(m[1]))],
   [/^#\/study\/(.+)$/, (m) => viewStudy(decodeURIComponent(m[1]))],
@@ -393,9 +414,12 @@ function viewToday() {
     </div>
     ${newsSection(6)}
     ${radarSection(false)}
+    ${wordsSection()}
     <h2>Quick drills</h2>
     <ul class="rows">
+      <li><a class="row pen-data" href="#/study/${enc("qa:data")}"><div class="row-t">Interview questions</div><div class="row-d">Data and business analyst questions with model answers. Answer out loud, then check.</div></a></li>
       <li><a class="row pen-consult" href="#/drill/math"><div class="row-t">Case maths sprint</div><div class="row-d">10 generated questions: percentages, growth, breakeven, valuation, units.</div></a></li>
+      <li><a class="row pen-data" href="#/drill/data"><div class="row-t">Analytics maths sprint</div><div class="row-d">Funnels, A/B tests, sample sizes, margins of error, NPS, persistency and APE.</div></a></li>
       <li><a class="row pen-pm" href="#/drill/pm"><div class="row-t">PM and Six Sigma formulas sprint</div><div class="row-d">Earned value, PERT, critical path, takt, Little's Law, DPMO, Cpk and more.</div></a></li>
       <li><a class="row pen-consult" href="#/guess/new"><div class="row-t">Improvise a guesstimate</div><div class="row-d">A fresh market-sizing problem with a worked driver tree.</div></a></li>
     </ul>`, "today", "pen-ink");
@@ -409,7 +433,7 @@ function cardRow(c) {
 function libraryList(track) {
   const cat = UI.cat[track];
   const q = UI.q[track].trim().toLowerCase();
-  let list = BY_TRACK[track].map((id) => CARDS.get(id)).filter((c) => cat === "All" || c.cat === cat);
+  let list = learnIds(track).map((id) => CARDS.get(id)).filter((c) => cat === "All" || c.cat === cat);
   if (q) list = list.filter((c) => `${c.term} ${c.aka.join(" ")} ${c.def}`.toLowerCase().includes(q));
   if (!list.length) return `<p class="empty">No terms match "${esc(UI.q[track])}". Try a shorter search or another category.</p>`;
   return `<ul class="rows">${list.map(cardRow).join("")}</ul>`;
@@ -417,12 +441,12 @@ function libraryList(track) {
 
 function libraryHTML(track) {
   const cat = UI.cat[track];
-  const ids = cat === "All" ? BY_TRACK[track] : BY_CAT.get(`${track}|${cat}`) || [];
+  const ids = cat === "All" ? learnIds(track) : BY_CAT.get(`${track}|${cat}`) || [];
   const ms = St.mastery(ids);
   const src = cat === "All" ? `track:${track}` : `cat:${track}:${cat}`;
   const due = St.dueIds(ids).length;
   const chips = ["All", ...catsOf(track)].map((c) => {
-    const n = c === "All" ? BY_TRACK[track].length : (BY_CAT.get(`${track}|${c}`) || []).length;
+    const n = c === "All" ? learnIds(track).length : (BY_CAT.get(`${track}|${c}`) || []).length;
     return `<button class="chip" aria-pressed="${c === cat}" data-act="cat" data-track="${track}" data-cat="${esc(c)}">${esc(c)} <span class="n">${n}</span></button>`;
   }).join("");
   return `
@@ -437,14 +461,14 @@ function libraryHTML(track) {
       <a class="btn ghost pen" href="#/quiz/${enc(src)}">Quiz me</a>
     </div>
     <label class="sr-only" for="lib-search">Search terms</label>
-    <input id="lib-search" class="field" style="margin-top:14px" type="search" placeholder="Search ${BY_TRACK[track].length} terms" value="${esc(UI.q[track])}" data-search="${track}" autocomplete="off">
+    <input id="lib-search" class="field" style="margin-top:14px" type="search" placeholder="Search ${learnIds(track).length} terms" value="${esc(UI.q[track])}" data-search="${track}" autocomplete="off">
     <div id="lib-list" style="margin-top:12px">${libraryList(track)}</div>`;
 }
 
 function trackTabs(track, tab) {
-  const tabs = track === "ai"
-    ? [["learn", "Learn"], ["quiz", "Quiz"], ["buzz", "Buzz & news"]]
-    : [["learn", "Learn"], ["quiz", "Quiz"], ["drill", "Formula drills"]];
+  const tabs = track === "ai" ? [["learn", "Learn"], ["quiz", "Quiz"], ["buzz", "Buzz & news"]]
+    : track === "data" ? [["learn", "Learn"], ["interview", "Interview"], ["quiz", "Quiz"], ["drill", "Drills"]]
+      : [["learn", "Learn"], ["quiz", "Quiz"], ["drill", "Formula drills"]];
   return `<nav class="tabs ${PEN[track]}" aria-label="${esc(trackName(track))} sections">${tabs.map(([k, l]) => `<a href="#/${track}/${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
 }
 
@@ -467,12 +491,12 @@ function quizLauncher(track) {
 
 function drillLauncher(set) {
   const topics = drillTopics(set);
-  const sel = set === "math" ? UI.mathTopic : UI.pmTopic;
+  const sel = UI.topic[set];
   const best = St.state().drills.best[set];
-  const pen = set === "math" ? "pen-consult" : "pen-pm";
+  const pen = DRILL_META[set].pen;
   const chips = ["", ...Object.keys(topics)].map((t) => `<button class="chip" aria-pressed="${t === sel}" data-act="topic" data-set="${set}" data-topic="${esc(t)}">${t ? esc(t) : "All topics"}</button>`).join("");
   return `<div class="sheet pen-edge ${pen}">
-      <h2 class="mt0">${set === "math" ? "Case maths sprint" : "Formula sprint"}</h2>
+      <h2 class="mt0">${DRILL_META[set].title}</h2>
       <p class="sub">10 freshly generated questions with worked solutions, so you never see the same set twice. Score 8 or more for a 20 XP bonus.</p>
       <div class="chips">${chips}</div>
       <div class="btnrow"><a class="btn pen" href="#/drill/${enc(sel ? `${set}:${sel}` : set)}">Start the sprint</a></div>
@@ -535,17 +559,24 @@ function viewCard(id) {
   }).join("");
   const status = b < 0 ? "Not studied yet" : `Box ${b} of 5, ${st.d > Date.now() ? `next review in ${dueIn(st.d)}` : "due now"}`;
   const tab = c.track === "consult" ? "consult" : c.track;
-  show(`<p class="small mt0"><a href="${TRACK_HOME[c.track]}">Back to ${esc(trackName(c.track))}</a></p>
-    <article class="sheet pen-edge ${PEN[c.track]}">
-      <div class="kicker">${esc(c.cat)}</div>
-      <h1>${esc(c.term)}</h1>
+  const qa = isQA(c);
+  const back = qa ? `<a href="#/data/interview">Back to interview questions</a>` : `<a href="${TRACK_HOME[c.track]}">Back to ${esc(trackName(c.track))}</a>`;
+  const body = qa ? qaBody(c) : `
       ${aka.length ? `<p class="small">Also called: ${esc(aka.join(", "))}</p>` : ""}
+      ${c.inbox ? `<p class="small">From your words${/^\d{4}-\d{2}-\d{2}$/.test(c.added || "") ? `, added ${esc(shortDate(c.added))}` : ""}.</p>` : ""}
       <div class="prose">${md(c.def)}</div>
       ${c.why ? `<h3>Why it matters</h3><div class="prose">${md(c.why)}</div>` : ""}
       ${c.ex ? `<h3>Example</h3><div class="prose">${md(c.ex)}</div>` : ""}
-      ${c.f ? `<h3>Formula</h3><div class="formula">${esc(c.f)}</div>` : ""}
-      ${c.src ? `<p class="small">Source: <a href="${esc(safeUrl(c.src))}" target="_blank" rel="noopener">${esc(c.src)}</a></p>` : ""}
+      ${c.f ? `<h3>Formula</h3><div class="formula">${esc(c.f)}</div>` : ""}`;
+  show(`<p class="small mt0">${back}</p>
+    <article class="sheet pen-edge ${PEN[c.track]}">
+      <div class="kicker">${esc(qa ? c.cat.replace(/^Interview: /, "Interview question: ") : c.cat)}</div>
+      <h1>${esc(c.term)}</h1>
+      ${body}
+      ${c.src ? `<p class="small">Source: <a href="${esc(safeUrl(c.src))}" target="_blank" rel="noopener">${esc(c.src.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</a></p>` : ""}
       ${rel ? `<h3>Related</h3><div class="chips">${rel}</div>` : ""}
+      ${qa ? `<h3>Your answer</h3><label class="sr-only" for="note-${esc(id)}">Your answer notes</label>
+        <textarea id="note-${esc(id)}" class="field" rows="5" data-cardnote="${esc(id)}" placeholder="Write your own version: the situation, what you did and the result. Saved on this device only, and included in exports.">${esc(St.state().notes[id] || "")}</textarea>` : ""}
       <hr class="rule">
       <div class="spread"><span class="small">${status}</span>${tray(b)}</div>
       <div class="rate">
@@ -553,8 +584,190 @@ function viewCard(id) {
         <button class="btn ghost" data-act="rate" data-card="${esc(id)}" data-g="hard">Hard<small>${St.nextIntervalLabel(id, "hard")}</small></button>
         <button class="btn pen" data-act="rate" data-card="${esc(id)}" data-g="good">Got it<small>${St.nextIntervalLabel(id, "good")}</small></button>
       </div>
-      <div class="btnrow"><a class="btn ghost" href="${askClaude(shortTerm(c.term), c.track)}" target="_blank" rel="noopener">Ask Claude to go deeper</a></div>
+      <div class="btnrow"><a class="btn ghost" href="${qa ? askClaudeQA(c) : askClaude(shortTerm(c.term), c.track)}" target="_blank" rel="noopener">${qa ? "Practise this answer with Claude" : "Ask Claude to go deeper"}</a></div>
     </article>`, tab, PEN[c.track]);
+}
+
+const bullets = (text) => String(text || "").split("\n").map((l) => (/^\s*([-•]|\d+[.)])\s/.test(l) ? l : `- ${l}`)).join("\n");
+function qaBody(c, notes) {
+  return `${c.test ? `<h3>What they're testing</h3><div class="prose">${md(c.test)}</div>` : ""}
+    <h3>How to answer</h3><div class="prose">${md(c.def)}</div>
+    ${c.ex ? `<h3>Model answer</h3><div class="prose">${md(c.ex)}</div>` : ""}
+    ${c.code ? `<pre class="formula code">${esc(c.code)}</pre>` : ""}
+    ${c.fu ? `<h3>Likely follow-ups</h3><div class="prose">${md(bullets(c.fu))}</div>` : ""}
+    ${c.story ? `<h3>Make it yours</h3><div class="prose">${md(c.story)}</div>` : ""}
+    ${notes ? `<h3>Your answer</h3><div class="prose">${md(notes)}</div>` : ""}`;
+}
+function askClaudeQA(c) {
+  const prompt = `I'm preparing for data analyst and business analyst interviews. The question is: "${c.term}". Ask me three short questions about my own experience first, then help me draft a strong answer I can say in under two minutes, and finish with the two follow-ups I'm most likely to get.`;
+  return "https://claude.ai/new?q=" + enc(prompt);
+}
+
+// ---------------------------------------------------------------- data & business analysis
+function viewData(tab) {
+  let body = "";
+  if (tab === "learn") body = libraryHTML("data");
+  else if (tab === "interview") body = interviewHTML();
+  else if (tab === "quiz") body = quizLauncher("data");
+  else body = drillLauncher("data");
+  show(`<h1>${esc(trackName("data"))}</h1>${trackTabs("data", tab)}${body}`, "data", PEN.data);
+}
+
+function interviewHTML() {
+  const all = qaIds("data");
+  const notes = St.state().notes;
+  const ms = St.mastery(all);
+  const written = all.filter((id) => (notes[id] || "").trim()).length;
+  const cats = qaCatsOf("data").map((cat) => {
+    const ids = BY_CAT.get(`data|${cat}`) || [];
+    const rows = ids.map((id) => {
+      const c = CARDS.get(id);
+      return `<li><a class="row pen-data" href="#/card/${enc(id)}"><div class="row-t"><span>${esc(c.term)}</span>${tray(St.boxOf(id))}</div>
+        <div class="row-m">${notes[id] ? "Your answer is written" : esc(firstSentence(c.test || c.def, 110))}</div></a></li>`;
+    }).join("");
+    return `<div class="spread"><h2>${esc(cat.replace(/^Interview: /, ""))}</h2><a class="small" href="#/study/${enc(`cat:data:${cat}`)}">Practise these</a></div><ul class="rows">${rows}</ul>`;
+  }).join("");
+  return `<div class="sheet pen-edge pen-data">
+      <h2 class="mt0">Interview practice</h2>
+      <p class="sub">${all.length} questions data and business analyst interviewers ask most, each with what they're testing, how to structure the answer, a model answer and likely follow-ups. Answer out loud, then check. Write your own version in the box on each question; it stays on this device.</p>
+      <a class="btn pen wide" href="#/study/${enc("qa:data")}">Practise 10 questions</a>
+      <p class="small" style="margin:10px 0 0">${ms.m} of ${ms.total} answered confidently, ${written} with your own answer written.</p>
+    </div>${cats}`;
+}
+
+// ---------------------------------------------------------------- your words (drop a word)
+const GH_KEY = "psai.gh"; // optional GitHub token for sending from the app: this device only, never exported
+const ghToken = () => { try { return localStorage.getItem(GH_KEY) || ""; } catch { return ""; } };
+const normTerm = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const splitTerms = (text) => [...new Map(String(text || "").split(/[\n,;]+/).map((t) => t.replace(/^[-*•\s]+/, "").trim().slice(0, 80))
+  .filter((t) => t.length > 1).map((t) => [normTerm(t), t])).values()].slice(0, 20);
+
+/** Cards the refresh made from dropped words, newest first. */
+function inboxCards() {
+  return [...CARDS.values()].filter((c) => c.inbox).sort((a, b) => String(b.added || "").localeCompare(String(a.added || "")));
+}
+
+function wordsSection() {
+  const ready = inboxCards().filter((c) => !St.state().cards[c.id]);
+  return `<h2>Your words</h2><ul class="rows">
+    ${ready.length ? `<li><a class="row pen-data" href="#/study/inbox"><div class="row-t"><span>${ready.length} new card${ready.length > 1 ? "s" : ""} from your words</span></div><div class="row-d">${esc(ready.slice(0, 4).map((c) => shortTerm(c.term)).join(", "))}${ready.length > 4 ? " and more" : ""}</div></a></li>` : ""}
+    <li><a class="row pen-data" href="#/inbox"><div class="row-t">Drop a word</div><div class="row-d">Heard a term you don't know? Save it, and the next refresh turns it into a card.</div></a></li>
+  </ul>`;
+}
+
+function wordStatus(item) {
+  if (item.id && CARDS.has(item.id)) return `<a class="chip ${PEN[CARDS.get(item.id).track]}" href="#/card/${enc(item.id)}">Already a card</a>`;
+  const hit = (INBOX?.items || []).find((x) => normTerm(x.term) === normTerm(item.term) || (x.key && x.key === normTerm(item.term)));
+  const card = hit?.id && CARDS.get(hit.id);
+  if (hit && card && (hit.status === "added" || hit.status === "existing")) {
+    return `<a class="chip ${PEN[card.track]}" href="#/card/${enc(card.id)}">${hit.status === "added" ? "Card ready" : "Already a card"}</a>`;
+  }
+  if (hit?.status === "added" || hit?.status === "existing") return `<span class="chip static">Ready after the next update</span>`;
+  if (hit?.status === "not_found") return `<a class="chip static" href="${askClaude(item.term, item.track === "auto" ? "ai" : item.track)}" target="_blank" rel="noopener">No definition found: ask Claude</a>`;
+  if (item.via === "api") return `<span class="chip static">Sent, waiting for the refresh</span>`;
+  return `<button class="chip" data-act="inbox-open" data-terms="${esc(item.term)}" data-track="${esc(item.track || "auto")}">Not sent yet? Open GitHub</button>`;
+}
+
+function viewInbox() {
+  const token = ghToken();
+  const mine = St.state().inbox.slice().reverse();
+  const seen = new Set(mine.map((x) => normTerm(x.term)));
+  const others = (INBOX?.items || []).filter((x) => !seen.has(normTerm(x.term))).slice(0, 30)
+    .map((x) => ({ term: x.term, track: x.track, at: (x.at || 0) * 1000, via: "api" }));
+  const rows = [...mine, ...others].slice(0, 60).map((it) => `<li class="row word-row"><div><b>${esc(it.term)}</b>
+      <div class="row-m">${esc(it.track && it.track !== "auto" ? TRACK_SHORT[it.track] || it.track : "Any track")}${it.at ? `, ${esc(timeAgo(it.at))}` : ""}</div></div>${wordStatus(it)}</li>`).join("");
+  const trackOpts = [["auto", "Let the refresh decide"], ["ai", "AI & Agentic"], ["data", "Data & Business Analysis"], ["consult", "Consulting"], ["pm", "PM, Lean & Six Sigma"]]
+    .map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+  show(`<h1>Drop a word</h1>
+    <p class="sub">Heard a term in a meeting, a webinar or the news? Save it here. The next refresh looks it up and turns it into a card with a definition, why it matters and a source.</p>
+    <section class="sheet pen-edge pen-data">
+      <label class="lab mt0" for="inbox-terms">Words or concepts</label>
+      <textarea id="inbox-terms" class="field" rows="3" placeholder="One per line, or separated by commas: data mesh, Agentforce, zero-party data"></textarea>
+      <label class="lab" for="inbox-track">Track</label>
+      <select id="inbox-track" class="field">${trackOpts}</select>
+      <label class="lab" for="inbox-note">Where did you hear it? (optional)</label>
+      <input id="inbox-note" class="field" maxlength="200" placeholder="A Fabric webinar, an interview at a bank" autocomplete="off">
+      <div class="btnrow"><button class="btn pen wide" data-act="inbox-send">Save for the next refresh</button></div>
+      <p class="small" style="margin:10px 0 0">${token ? "Sends straight to the app's GitHub repository; cards usually arrive within a few minutes."
+        : "Opens GitHub with your words filled in: tap <b>Submit new issue</b> there. To send without leaving the app, add a token at the bottom of this page."}</p>
+    </section>
+    <div class="spread"><h2>Your words</h2><button class="btn sm ghost" data-act="inbox-check">Check for new cards</button></div>
+    ${rows ? `<ul class="rows">${rows}</ul>` : `<p class="sub">Nothing yet. Words you save appear here with their status.</p>`}
+    <details class="bk"><summary>Send without leaving the app</summary>
+      <p class="small">On GitHub, create a fine-grained personal access token for the Project_Strategy_AI repository only, with <b>Issues</b> set to Read and write, then paste it here. It's stored on this device only and isn't included in exports or backups.</p>
+      <p class="small"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create a token on GitHub</a></p>
+      ${token ? `<p class="small">A token is saved on this device.</p>` : `<label class="lab" for="inbox-token">Token</label><input id="inbox-token" class="field" type="password" autocomplete="off" placeholder="github_pat_…">`}
+      <div class="btnrow">${token ? `<button class="btn ghost" data-act="inbox-token-clear">Remove token</button>` : `<button class="btn ghost" data-act="inbox-token-save">Save token</button>`}</div>
+    </details>`, "today", "pen-data");
+}
+
+function issueText(terms, track, note) {
+  const title = `Inbox: ${terms.join(", ")}`.slice(0, 120);
+  const body = ["<!-- psai-inbox -->", `Track: ${track}`, ...(note ? [`Note: ${note}`] : []), "", ...terms.map((t) => `- ${t}`)].join("\n");
+  return { title, body };
+}
+
+function openIssueForm(terms, track, note) {
+  const { title, body } = issueText(terms, track, note);
+  const url = `${REPO}/issues/new?title=${enc(title)}&body=${enc(body)}`;
+  try { navigator.clipboard?.writeText(terms.join(", ")).catch(() => {}); } catch { /* clipboard unavailable */ }
+  const app = android();
+  if (app) app.bridge.openExternal(url);
+  else window.open(url, "_blank", "noopener");
+  toast("GitHub opens with your words filled in: tap Submit new issue", 5000);
+}
+
+async function sendInbox() {
+  const all = splitTerms(document.getElementById("inbox-terms")?.value);
+  if (!all.length) { toast("Type at least one word"); return; }
+  const track = document.getElementById("inbox-track")?.value || "auto";
+  const note = (document.getElementById("inbox-note")?.value || "").trim().slice(0, 200);
+  const at = Date.now();
+  // words that are already cards don't need a trip to GitHub
+  const known = all.filter((t) => NAMES.has(normTerm(t)));
+  const terms = all.filter((t) => !NAMES.has(normTerm(t)));
+  if (known.length) St.addInbox(known.map((term) => ({ term, track, note, at, id: NAMES.get(normTerm(term)) })));
+  if (!terms.length) {
+    toast(`Already in the app: ${known.join(", ")}`, 4000);
+    render();
+    return;
+  }
+  const token = ghToken();
+  if (!token) {
+    St.addInbox(terms.map((term) => ({ term, track, note, at, via: "link" })));
+    openIssueForm(terms, track, note);
+    render();
+    return;
+  }
+  const btn = $view.querySelector('[data-act="inbox-send"]');
+  if (btn) { btn.disabled = true; btn.textContent = "Sending…"; }
+  const { title, body } = issueText(terms, track, note);
+  let issue = null, problem = "";
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO_SLUG}/issues`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
+      body: JSON.stringify({ title, body }),
+    });
+    if (r.ok) issue = (await r.json()).number;
+    else problem = r.status === 401 || r.status === 403 ? "GitHub didn't accept the token. Check it at the bottom of this page." : `GitHub answered ${r.status}.`;
+  } catch { problem = "Couldn't reach GitHub."; }
+  St.addInbox(terms.map((term) => ({ term, track, note, at, via: issue ? "api" : "link", issue })));
+  render();
+  if (issue) toast(`Sent ${terms.length} word${terms.length > 1 ? "s" : ""}. Cards usually arrive within a few minutes.`, 4000);
+  else toast(`${problem} Your words are saved here: tap Open GitHub next to them to send them.`, 6000);
+}
+
+async function checkInbox(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Checking…"; }
+  try {
+    const [lib, inbox] = await Promise.all([fetchJSON("data/library.json"), fetchJSON("data/inbox.json").catch(() => INBOX)]);
+    LIB = lib;
+    INBOX = inbox;
+    indexLibrary();
+    toast(inboxCards().length ? "Up to date" : "No new cards yet");
+  } catch { toast("Couldn't check right now: try again when you're online"); }
+  render();
 }
 
 // ---------------------------------------------------------------- study (flashcards)
@@ -562,7 +775,7 @@ function newCardsMixed(limit) {
   const queues = TRACKS.map((t) => St.newIds(NEW_ORDER[t]));
   const out = [];
   for (let i = 0; out.length < limit && queues.some((q) => q.length); i++) {
-    const q = queues[i % 3];
+    const q = queues[i % queues.length];
     if (q.length) out.push(q.shift());
   }
   return out;
@@ -575,9 +788,14 @@ function idsForStudy(src) {
   if (src === "more") return newCardsMixed(5);
   if (src === "drop") return currentDrop().cards.slice();
   if (src === "mistakes") return LAST_MISTAKES.filter((id) => CARDS.has(id));
+  if (src === "inbox") return inboxCards().map((c) => c.id).filter((id) => !St.state().cards[id] || St.state().cards[id].d <= Date.now()).slice(0, 20);
   const [kind, track, ...rest] = src.split(":");
   const cat = rest.join(":");
-  const pool = kind === "cat" ? BY_CAT.get(`${track}|${cat}`) || [] : BY_TRACK[track] || [];
+  if (kind === "qa") {
+    const pool = qaIds(track);
+    return [...St.dueIds(pool), ...shuffle(St.newIds(pool), Math.random)].slice(0, 10);
+  }
+  const pool = kind === "cat" ? BY_CAT.get(`${track}|${cat}`) || [] : learnIds(track);
   const due = St.dueIds(pool).slice(0, 25);
   const fresh = (kind === "cat" ? byLevel(St.newIds(pool)) : St.newIds(NEW_ORDER[track] || pool)).slice(0, kind === "cat" ? 12 : Math.max(5, Math.min(12, newLeft)));
   return [...due, ...fresh];
@@ -588,7 +806,9 @@ function studyTitle(src) {
   if (src === "new" || src === "more") return "Learn new cards";
   if (src === "drop") return currentDrop().label;
   if (src === "mistakes") return "Cards you missed";
+  if (src === "inbox") return "Your words";
   const [kind, track, ...rest] = src.split(":");
+  if (kind === "qa") return "Interview practice";
   return kind === "cat" ? rest.join(":") : trackName(track);
 }
 
@@ -620,12 +840,19 @@ function viewStudy(src) {
   }
   const c = CARDS.get(S.ids[S.i]);
   const tab = c.track;
+  const qa = isQA(c);
   show(`<h1>${esc(title)}</h1>
     <div class="progress-line"><span>${S.i + 1} of ${S.ids.length}</span>${meter((S.i / S.ids.length) * 100)}</div>
     <section class="sheet flash pen-edge ${PEN[c.track]}" aria-live="polite">
-      <div class="kicker">${esc(trackName(c.track))}, ${esc(c.cat)}</div>
-      <div class="term">${esc(c.term)}</div>
-      ${S.flipped ? `<div class="answer">
+      <div class="kicker">${esc(qa ? c.cat.replace(/^Interview: /, "Interview question: ") : `${trackName(c.track)}, ${c.cat}`)}</div>
+      <div class="term${qa ? " question" : ""}">${esc(c.term)}</div>
+      ${S.flipped && qa ? `<div class="answer">${qaBody(c, St.state().notes[c.id])}</div>
+        <div class="rate">
+          <button class="btn ghost" data-act="rate" data-g="again">Couldn't answer<small>${St.nextIntervalLabel(c.id, "again")}</small></button>
+          <button class="btn ghost" data-act="rate" data-g="hard">Shaky<small>${St.nextIntervalLabel(c.id, "hard")}</small></button>
+          <button class="btn pen" data-act="rate" data-g="good">Nailed it<small>${St.nextIntervalLabel(c.id, "good")}</small></button>
+        </div>`
+      : S.flipped ? `<div class="answer">
           <div class="prose">${md(c.def)}</div>
           ${c.why ? `<h4>Why it matters</h4><div class="prose">${md(c.why)}</div>` : ""}
           ${c.f ? `<h4>Formula</h4><div class="formula">${esc(c.f)}</div>` : ""}
@@ -636,7 +863,7 @@ function viewStudy(src) {
           <button class="btn ghost" data-act="rate" data-g="hard">Hard<small>${St.nextIntervalLabel(c.id, "hard")}</small></button>
           <button class="btn pen" data-act="rate" data-g="good">Knew it<small>${St.nextIntervalLabel(c.id, "good")}</small></button>
         </div>`
-      : `<p class="small">Say the definition out loud, then check.</p><div class="grow"></div><button class="btn pen wide" data-act="flip">Show answer</button>`}
+      : `<p class="small">${qa ? "Answer out loud in under two minutes, then check." : "Say the definition out loud, then check."}</p><div class="grow"></div><button class="btn pen wide" data-act="flip">Show answer</button>`}
     </section>
     <p class="small" style="margin-top:10px">Keys: Space shows the answer; 1, 2, 3 rate it.</p>`, tab === "consult" ? "consult" : tab, PEN[c.track]);
 }
@@ -644,7 +871,7 @@ function viewStudy(src) {
 // ---------------------------------------------------------------- quiz engine
 function cardQuestion(c, rng) {
   const sameCat = (BY_CAT.get(`${c.track}|${c.cat}`) || []).filter((id) => id !== c.id).map((id) => CARDS.get(id));
-  const sameTrack = BY_TRACK[c.track].filter((id) => id !== c.id).map((id) => CARDS.get(id));
+  const sameTrack = learnIds(c.track).filter((id) => id !== c.id).map((id) => CARDS.get(id));
   const others = sameCat.length >= 3 ? sameCat : sameTrack;
   const names = (x) => [x.term, shortTerm(x.term), ...x.aka];
   const roll = rng();
@@ -684,7 +911,7 @@ function buildQuiz(src, n = 10) {
   } else {
     const [kind, track, ...rest] = src.split(":");
     const cat = rest.join(":");
-    pool = (kind === "cat" ? BY_CAT.get(`${track}|${cat}`) || [] : BY_TRACK[track] || []).map((id) => CARDS.get(id));
+    pool = (kind === "cat" ? BY_CAT.get(`${track}|${cat}`) || [] : learnIds(track)).map((id) => CARDS.get(id)).filter((c) => !isQA(c));
     scen = LIB.questions.filter((q) => q.track === track && (kind !== "cat" || q.cat === cat));
   }
   const items = [];
@@ -697,11 +924,12 @@ function buildQuiz(src, n = 10) {
 function buildDaily() {
   const rng = rngFrom(`daily-${dayKey()}`);
   const qs = (t) => LIB.questions.filter((q) => q.track === t);
-  const cards = (t, k) => sample(rng, BY_TRACK[t].filter((id) => !id.startsWith("custom:")), k).map((id) => cardQuestion(CARDS.get(id), rng));
+  const cards = (t, k) => sample(rng, learnIds(t).filter((id) => !id.startsWith("custom:") && !CARDS.get(id).inbox), k).map((id) => cardQuestion(CARDS.get(id), rng));
   const items = [
-    ...cards("ai", 3), scenarioItem(pick(rng, qs("ai")), rng),
-    ...cards("consult", 1), scenarioItem(pick(rng, qs("consult")), rng), drillAsItem(drillItem("math", rng), "consult"),
-    ...cards("pm", 1), scenarioItem(pick(rng, qs("pm")), rng), drillAsItem(drillItem("pm", rng), "pm"),
+    ...cards("ai", 2), scenarioItem(pick(rng, qs("ai")), rng),
+    ...cards("consult", 1), drillAsItem(drillItem("math", rng), "consult"),
+    ...cards("pm", 1), scenarioItem(pick(rng, qs("pm")), rng),
+    ...cards("data", 1), scenarioItem(pick(rng, qs("data")), rng), drillAsItem(drillItem("data", rng), "data"),
   ];
   return shuffle(items, rng);
 }
@@ -792,14 +1020,14 @@ function viewDaily() {
 function viewDrill(spec) {
   const [set, ...rest] = spec.split(":");
   const topic = rest.join(":");
-  if (!(set in { math: 1, pm: 1 })) return location.replace("#/today");
+  const meta = DRILL_META[set];
+  if (!meta) return location.replace("#/today");
   if (!SESSION || SESSION.kind !== "drill" || SESSION.src !== spec) {
-    const items = Array.from({ length: 10 }, () => drillAsItem(drillItem(set, Math.random, topic || undefined), set === "math" ? "consult" : "pm"));
+    const items = Array.from({ length: 10 }, () => drillAsItem(drillItem(set, Math.random, topic || undefined), meta.track));
     SESSION = { kind: "drill", src: spec, set, items, i: 0, picked: null, score: 0, mistakes: [], xp0: St.state().xp, t0: Date.now() };
   }
-  const title = set === "math" ? `Case maths${topic ? `: ${topic}` : ""}` : `Formula sprint${topic ? `: ${topic}` : ""}`;
-  const tab = set === "math" ? "consult" : "pm";
-  const pen = set === "math" ? "pen-consult" : "pen-pm";
+  const title = `${meta.short}${topic ? `: ${topic}` : ""}`;
+  const { tab, pen } = meta;
   sessionQuizView({
     title, tab, pen,
     onFinish: () => {
@@ -1035,7 +1263,19 @@ function onClick(e) {
     case "next": if (S && "items" in S) { S.i++; S.picked = null; render(); window.scrollTo({ top: 0 }); } break;
     case "restart": SESSION = null; render(); break;
     case "cat": UI.cat[el.dataset.track] = el.dataset.cat; render(); break;
-    case "topic": if (el.dataset.set === "math") UI.mathTopic = el.dataset.topic; else UI.pmTopic = el.dataset.topic; render(); break;
+    case "topic": UI.topic[el.dataset.set] = el.dataset.topic; render(); break;
+    case "inbox-send": sendInbox(); break;
+    case "inbox-open": openIssueForm(el.dataset.terms.split("\n"), el.dataset.track || "auto", ""); break;
+    case "inbox-check": checkInbox(el); break;
+    case "inbox-token-save": {
+      const v = (document.getElementById("inbox-token")?.value || "").trim();
+      if (!/^(github_pat_|ghp_)\w{20,}$/.test(v)) { toast("That doesn't look like a GitHub token (github_pat_… or ghp_…)"); break; }
+      try { localStorage.setItem(GH_KEY, v); } catch { /* storage blocked */ }
+      toast("Token saved on this device");
+      render();
+      break;
+    }
+    case "inbox-token-clear": try { localStorage.removeItem(GH_KEY); } catch { /* ignore */ } toast("Token removed"); render(); break;
     case "reveal": if (S?.kind === "case") { S.step++; render(); } break;
     case "caserate": if (S?.kind === "case" && !S.rated) { S.rated = true; St.recordCase(S.src, +el.dataset.r); render(); } break;
     case "guess-check": {
@@ -1111,6 +1351,8 @@ function onInput(e) {
     UI.q[t.dataset.search] = t.value;
     const box = document.getElementById("lib-list");
     if (box) box.innerHTML = libraryList(t.dataset.search);
+  } else if (t.dataset.cardnote) {
+    St.setNote(t.dataset.cardnote, t.value);
   } else if (t.dataset.note !== undefined && SESSION?.kind === "case") {
     SESSION.notes[t.dataset.note] = t.value;
   } else if (t.dataset.guessInput !== undefined && SESSION?.kind === "guess") {
@@ -1177,9 +1419,10 @@ async function boot() {
   applyTheme();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
   try {
-    const [lib, feed] = await Promise.all([fetchJSON("data/library.json"), fetchJSON("data/feed.json").catch(() => null)]);
+    const [lib, feed, inbox] = await Promise.all([fetchJSON("data/library.json"), fetchJSON("data/feed.json").catch(() => null), fetchJSON("data/inbox.json").catch(() => null)]);
     LIB = lib;
     FEED = feed;
+    INBOX = inbox;
   } catch (err) {
     $view.innerHTML = `<div class="sheet empty"><p>The library didn't load. Check your connection and reload the page.</p><p class="small">${esc(err.message)}</p></div>`;
     return;

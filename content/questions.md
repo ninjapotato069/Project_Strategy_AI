@@ -1,4 +1,4 @@
-<!-- Scenario questions. '# ' must be a track id: ai, consult, pm. 'ok' = correct answer, 'no' = wrong answers. -->
+<!-- Scenario questions. '# ' must be a track id: ai, consult, pm, data. 'ok' = correct answer, 'no' = wrong answers. -->
 
 # ai
 
@@ -585,3 +585,225 @@ no: To give the manager a status report
 no: To solve every technical problem in a one-hour meeting
 no: For the Product Owner to re-order the backlog
 exp: It's a 15-minute planning event for the Developers; detailed problem-solving happens afterwards.
+
+# data
+
+## Q
+cat: SQL & Databases
+lvl: 1
+q: You LEFT JOIN policies to service requests and sum premium. The total is 30% higher than finance's figure. What's the most likely cause?
+ok: Policies with several requests appear once per request, so their premium is counted several times
+no: LEFT JOIN drops policies that have no requests
+no: SUM ignores NULL premiums, which inflates the total
+no: The database is caching an old result
+exp: A non-unique key on the right side multiplies rows (fan-out). Aggregate requests to policy level first, or use EXISTS if you only need a flag.
+
+## Q
+cat: SQL & Databases
+lvl: 2
+q: You need customers who never logged in to the app. Your query uses NOT IN (SELECT cust_id FROM logins) and returns zero rows, which can't be right. Why?
+ok: The subquery returns at least one NULL cust_id, and NOT IN against a NULL is never true
+no: NOT IN only works on numbers
+no: The logins table is too large for a subquery
+no: You need DISTINCT inside the subquery
+exp: Any comparison with NULL is unknown, so NOT IN filters out everything. Use NOT EXISTS, or exclude NULLs in the subquery.
+
+## Q
+cat: SQL & Databases
+lvl: 2
+q: Which query pattern returns the latest service request for each policy?
+ok: ROW_NUMBER() OVER (PARTITION BY policy_no ORDER BY created_at DESC) in a subquery, keeping row 1
+no: GROUP BY policy_no with MAX(created_at) and SELECT * in the same query
+no: ORDER BY created_at DESC FETCH FIRST 1 ROWS ONLY
+no: SELECT DISTINCT policy_no, created_at
+exp: The window function numbers rows within each policy. FETCH FIRST returns one row overall, and GROUP BY can't return the other columns of the latest row.
+
+## Q
+cat: BI & Visualisation
+lvl: 2
+q: Power BI Desktop runs out of memory refreshing a model with calculated columns on a 1-million-row table. What's the best fix?
+ok: Move the row-level logic into SQL or Power Query, use measures for aggregations, and drop unused columns
+no: Add more calculated columns to split the work
+no: Switch every visual to a table visual
+no: Turn off relationships between tables
+exp: Calculated columns are stored for every row and bloat the model. Push row logic upstream and keep the model lean.
+
+## Q
+cat: BI & Visualisation
+lvl: 3
+q: A share-of-total measure shows 100% on every row of a channel table. What's missing?
+ok: The denominator needs CALCULATE with ALL (or REMOVEFILTERS) on the channel so it ignores the row's filter
+no: The measure should be a calculated column instead
+no: The channel table needs a bidirectional relationship
+no: The visual needs a different sort order
+exp: Each row filters both numerator and denominator to the same channel. Removing the channel filter from the denominator gives the true total.
+
+## Q
+cat: BI & Visualisation
+lvl: 1
+q: The servicing head wants to see whether turnaround is improving week by week. Which chart fits best?
+ok: A line chart of weekly median turnaround with the SLA as a reference line
+no: A pie chart of requests by week
+no: A 3D column chart of average turnaround
+no: A filled map of turnaround by state
+exp: Trends over time call for a line; the median resists outliers and the reference line shows performance against the target.
+
+## Q
+cat: Statistics & Experimentation
+lvl: 2
+q: A new reminder lifted payments from 10.0% to 10.4% in a test with 2,000 customers per group. What's the right conclusion?
+ok: The test is far too small to detect a 0.4-point lift reliably; the result is inconclusive
+no: The new reminder is 4% better, so roll it out
+no: The new reminder is worse because the lift is under 1 point
+no: Run the test again until it becomes significant
+exp: Detecting 0.4 points at a 10% baseline needs roughly 16 × 0.09 ÷ 0.000016 ≈ 90,000 per group. Re-running until significant is p-hacking.
+
+## Q
+cat: Statistics & Experimentation
+lvl: 2
+q: Digital renewal beats branch renewal for both under-35s and over-35s, yet digital looks worse overall. What explains it?
+ok: Simpson's paradox: digital has a much higher share of under-35s, who renew less in every channel
+no: The data must be wrong, because subgroups always add up to the total
+no: Branch customers lie about their age
+no: Digital is better only by chance
+exp: Different mixes of segments can reverse an overall comparison. Compare like with like, or standardise the mix.
+
+## Q
+cat: Statistics & Experimentation
+lvl: 2
+q: Customers who use the app lapse less. What's the strongest next step before claiming the app reduces lapses?
+ok: Compare similar customers or run a randomised app-adoption nudge, because app users may differ in income, age and engagement
+no: Report the correlation as the app's impact
+no: Remove customers without smartphones from the analysis
+no: Increase the sample size of app users
+exp: App users self-select. Matching or randomisation separates the app's effect from who chooses to use it.
+
+## Q
+cat: Statistics & Experimentation
+lvl: 1
+q: Turnaround times are 1, 1, 2, 2 and 30 days. Which summary best describes the typical request?
+ok: The median, 2 days, with the 30-day case flagged
+no: The mean, 7.2 days
+no: The maximum, 30 days
+no: The mode, 1 day, with nothing else
+exp: Skewed data pulls the mean up. Report the median plus a high percentile and look at the outlier separately.
+
+## Q
+cat: Metrics & KPIs
+lvl: 1
+q: Overall NPS rose from 30 to 34, but detractors also rose. How is that possible?
+ok: Promoters grew more than detractors, while passives shrank
+no: It isn't possible; NPS only rises if detractors fall
+no: NPS counts passives as half promoters
+no: Survey responses were double counted
+exp: NPS = % promoters − % detractors. If passives move to both ends, both shares rise and NPS can still go up.
+
+## Q
+cat: Metrics & KPIs
+lvl: 2
+q: A chatbot resolves 80% of chats without an agent, but call volume hasn't fallen. Which metric should you check first?
+ok: Repeat contacts: customers who contact again within 7 days after a "resolved" chat
+no: Average chat length
+no: Number of bot intents supported
+no: Daily active users of the bot
+exp: High containment with flat calls suggests customers give up and call instead. Repeat-contact rate shows whether the bot really resolved anything.
+
+## Q
+cat: Metrics & KPIs
+lvl: 2
+q: 52% of customers sent a payment reminder paid on time, against 47% of a random holdout. The reminder went to 2 lakh customers. What's the incremental impact?
+ok: About 10,000 extra on-time payments (5 points × 2 lakh)
+no: About 1,04,000 payments (52% of 2 lakh)
+no: About 94,000 payments (47% of 2 lakh)
+no: It can't be measured without an A/B test of two messages
+exp: Incrementality is the gap against the holdout, not the raw response rate: 0.05 × 2,00,000 = 10,000.
+
+## Q
+cat: Metrics & KPIs
+lvl: 2
+q: Overall persistency fell 2 points, yet every channel's persistency was flat. What happened?
+ok: The mix shifted towards channels with lower persistency
+no: The rate within channels fell
+no: Persistency can't change if every channel is flat
+no: Persistency was measured on a different month
+exp: A mix-vs-rate decomposition would show all of the change as mix effect: more business from lower-persisting channels.
+
+## Q
+cat: Business Analysis Practice
+lvl: 1
+q: Which is a non-functional requirement?
+ok: Generate 2 lakh premium notices within a 4-hour batch window
+no: Show the fund value on the statement
+no: Send a reminder 15 days after the due date
+no: Let customers download a premium paid certificate
+exp: Non-functional requirements describe how well the system performs (speed, capacity, security); the others describe what it does.
+
+## Q
+cat: Business Analysis Practice
+lvl: 2
+q: Halfway through UAT the business asks for two new document types. What should the BA do first?
+ok: Log a change request and assess the impact on timeline, cost, testing and risk before anyone agrees
+no: Add them quietly so the business stays happy
+no: Refuse, because requirements are frozen after sign-off
+no: Ask the vendor to start building straight away
+exp: Change control keeps flexibility without silent scope creep: the decision-maker sees the trade-off.
+
+## Q
+cat: Business Analysis Practice
+lvl: 1
+q: Which acceptance criterion is best written?
+ok: Given a policy with premiums paid this financial year, when the customer taps Download, then a PDF certificate for that year opens
+no: The download should work properly
+no: The certificate feature must be user-friendly
+no: Developers will test the download thoroughly
+exp: Good acceptance criteria are specific and testable; Given-When-Then makes the scenario and outcome explicit.
+
+## Q
+cat: Business Analysis Practice
+lvl: 2
+q: Operations and marketing disagree on whether reminders should go by SMS or WhatsApp. What's the best move?
+ok: Agree decision criteria, bring delivery and conversion data by channel and segment, and run a workshop to decide
+no: Pick the option of the more senior stakeholder
+no: Send both to every customer to avoid conflict
+no: Ask IT to decide because they own the platform
+exp: Shared criteria plus evidence turn opinions into a decision both sides can accept.
+
+## Q
+cat: Data Governance & Quality
+lvl: 1
+q: Mobile numbers are missing for 12% of older policies. Which data-quality dimension is this?
+ok: Completeness
+no: Timeliness
+no: Uniqueness
+no: Validity
+exp: Missing values are a completeness issue. Validity would be numbers in the wrong format; uniqueness would be duplicates.
+
+## Q
+cat: GenAI for Analytics
+lvl: 2
+q: Your text-to-SQL pilot answers demo questions well but gets real business questions wrong. What's the best fix?
+ok: Add a semantic layer: business definitions, described tables, example queries and certified metrics
+no: Switch to a larger model and change nothing else
+no: Give the model write access so it can fix data
+no: Let users edit the generated SQL without review
+exp: Accuracy depends on context. Defining metrics and joins once gives the model trusted logic instead of guesses.
+
+## Q
+cat: Insurance & Financial Services
+lvl: 1
+q: What does 13th-month persistency measure?
+ok: The share of policies (or premium) from an issue cohort that paid the renewal premium due at the start of year two
+no: The share of claims settled within 13 days
+no: The share of customers who renew within 13 months of a complaint
+no: The share of policies cancelled in the free-look period
+exp: Persistency tracks issue cohorts at 13, 25, 37, 49 and 61 months, by number of policies and by premium.
+
+## Q
+cat: Insurance & Financial Services
+lvl: 2
+q: Under IRDAI's 2024 regulations, how long is the free-look period for a new life insurance policy?
+ok: 30 days from receiving the policy document
+no: 15 days from the date of issue
+no: 7 days from the first premium payment
+no: 60 days from receiving the policy document
+exp: The 2024 regulations set 30 days for life and health policies, whatever the channel.

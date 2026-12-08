@@ -438,19 +438,31 @@ def round_robin(cards: list[dict]) -> list[str]:
 def make_drop(lib: dict, state: dict, hot: list[dict], now: float, now_ist: dt.datetime) -> dict:
     ptr = state.setdefault("ptr", {})
     recent = state.setdefault("recent", {})
-    order = {t: round_robin([c for c in lib["cards"] if c["track"] == t]) for t in ("ai", "consult", "pm")}
+    # interview questions and dropped words don't rotate; dropped words get their own slot below
+    order = {t: round_robin([c for c in lib["cards"] if c["track"] == t and c.get("kind") != "qa" and not c.get("inbox")])
+             for t in ("ai", "consult", "pm", "data")}
     why: dict[str, str] = {}
+    featured = state.setdefault("featured_words", {})
+    words = [c["id"] for c in lib["cards"] if c.get("inbox") and c["id"] not in featured][:4]
+    for cid in words:
+        featured[cid] = now
+        why[cid] = "You dropped this word"
+    ids = {c["id"] for c in lib["cards"]}
+    for cid in [k for k in featured if k not in ids]:  # forget words whose card was deleted
+        del featured[cid]
     trending = []
     for h in hot:
         if len(trending) >= 2:
             break
-        if now - recent.get(h["id"], 0) >= 3 * 86400:
+        if now - recent.get(h["id"], 0) >= 3 * 86400 and h["id"] not in words:
             trending.append(h["id"])
             why[h["id"]] = f"In the news this week ({h['n']} mention{'s' if h['n'] > 1 else ''})"
-    ai_more, ptr["ai"] = rotate(order["ai"], ptr.get("ai", 0), 4 - len(trending), recent, now, set(trending))
-    consult, ptr["consult"] = rotate(order["consult"], ptr.get("consult", 0), 2, recent, now, set())
-    pm, ptr["pm"] = rotate(order["pm"], ptr.get("pm", 0), 2, recent, now, set())
-    cards = trending + ai_more + consult + pm
+    skip = set(trending) | set(words)
+    ai_more, ptr["ai"] = rotate(order["ai"], ptr.get("ai", 0), max(0, 3 - len(trending)), recent, now, skip)
+    consult, ptr["consult"] = rotate(order["consult"], ptr.get("consult", 0), 2, recent, now, skip)
+    pm, ptr["pm"] = rotate(order["pm"], ptr.get("pm", 0), 1, recent, now, skip)
+    data, ptr["data"] = rotate(order["data"], ptr.get("data", 0), 2, recent, now, skip)
+    cards = words + trending + ai_more + consult + pm + data
     for cid in cards:
         recent[cid] = now
     for cid in [k for k, v in recent.items() if now - v > 30 * 86400]:

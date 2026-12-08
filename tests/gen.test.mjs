@@ -1,7 +1,7 @@
 // Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MATH, PMGEN, drillItem, drillTopics, guessItem, GUESS, scoreGuess, sigmaLevel } from "../js/gen.js";
+import { MATH, PMGEN, DATAGEN, drillItem, drillTopics, guessItem, GUESS, scoreGuess, sigmaLevel } from "../js/gen.js";
 import { rngFrom, parseNum, fmtBig, fmtIN, fmtIntl } from "../js/core.js";
 
 const BAD = /NaN|undefined|Infinity|null|\[object|\d\.\d{4,}/;
@@ -32,11 +32,18 @@ test("every PM/Six Sigma generator produces valid questions", () => {
   }
 });
 
+test("every data and analytics generator produces valid questions", () => {
+  for (const [name, g] of Object.entries(DATAGEN)) {
+    const rng = rngFrom("data-" + name);
+    for (let i = 0; i < 1500; i++) checkItem(g(rng), name);
+  }
+});
+
 test("drill topics cover every generator", () => {
-  for (const set of ["math", "pm"]) {
+  for (const set of ["math", "pm", "data"]) {
     const topics = drillTopics(set);
     const all = Object.values(topics).flat();
-    const gens = set === "math" ? MATH : PMGEN;
+    const gens = { math: MATH, pm: PMGEN, data: DATAGEN }[set];
     assert.deepEqual(new Set(all), new Set(Object.keys(gens)));
     for (const t of Object.keys(topics)) {
       const rng = rngFrom(set + t);
@@ -104,4 +111,19 @@ test("number parsing and formatting", () => {
   assert.equal(fmtBig(1.6e11), "16,000 crore");
   assert.equal(fmtIN(1234567.8), "12,34,567.8");
   assert.equal(fmtIntl(3.4e9), "3.4B");
+});
+
+test("data drills compute the right answers on known cases", () => {
+  const rng = rngFrom("data-check");
+  for (let i = 0; i < 300; i++) {
+    const n = DATAGEN.npsCalc(rng);
+    const [, P, Pa, D] = n.q.match(/(\d+) promoters \(9–10\), (\d+) passives \(7–8\) and (\d+) detractors/).map(Number);
+    assert.equal(n.opts[n.ans], String(Math.round(((P - D) / (P + Pa + D)) * 100)));
+    const a = DATAGEN.apeCalc(rng);
+    const [, R, S] = a.q.match(/₹(\d+) crore of annualised regular premium and ₹(\d+) crore of single/).map(Number);
+    assert.equal(a.opts[a.ans], `₹${fmtIN(R + 0.1 * S, 0)} crore`);
+    const h = DATAGEN.holdoutLift(rng);
+    const [, N, sent, hold] = h.q.replace(/,/g, "").match(/went to (\d+) customers and (\d+)% paid on time against (\d+)%/).map(Number);
+    assert.equal(h.opts[h.ans], fmtIN(Math.round(((sent - hold) / 100) * N), 0));
+  }
 });

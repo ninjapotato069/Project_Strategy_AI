@@ -20,7 +20,7 @@ function fresh() {
     streak: { cur: 0, best: 0, last: null, freezes: 0 },
     cards: {}, cases: {}, guesses: {}, guessHits: 0,
     drills: { n: 0, ok: 0, best: {}, sprints: 0 }, quiz: { n: 0, ok: 0 },
-    daily: {}, drops: {}, news: {}, badges: {}, custom: [],
+    daily: {}, drops: {}, news: {}, badges: {}, custom: [], notes: {}, inbox: [],
     settings: { goal: 60, theme: "auto", newPerDay: 15 },
   };
 }
@@ -389,6 +389,26 @@ export function markNews(h) {
   else save();
 }
 
+/** Your own answer notes on interview questions: kept on this device, in exports and backups. */
+export function setNote(id, text) {
+  const t = String(text || "").slice(0, 4000);
+  if (t.trim()) S.notes[id] = t;
+  else delete S.notes[id];
+  save();
+}
+
+/** Words dropped on the Drop a word screen, waiting for (or turned into cards by) the next refresh. */
+export function addInbox(items) {
+  const known = new Set(S.inbox.map((x) => x.term.toLowerCase()));
+  for (const it of items) {
+    if (known.has(it.term.toLowerCase())) S.inbox = S.inbox.filter((x) => x.term.toLowerCase() !== it.term.toLowerCase());
+    S.inbox.push(it);
+  }
+  S.inbox = S.inbox.slice(-200);
+  save();
+  emit({ type: "inbox" });
+}
+
 export function addCustom(card) {
   if (S.custom.some((c) => c.id === card.id)) return false;
   S.custom.push({ ...card, added: Date.now() });
@@ -409,6 +429,12 @@ function catShare(s, lib, track, cats) {
 function trackShare(s, lib, track) {
   if (!lib) return 0;
   const ids = lib.cards.filter((c) => c.track === track).map((c) => c.id);
+  return ids.filter((id) => s.cards[id] && s.cards[id].b >= 4).length / Math.max(1, ids.length);
+}
+
+function interviewShare(s, lib) {
+  if (!lib) return 0;
+  const ids = lib.cards.filter((c) => c.kind === "qa").map((c) => c.id);
   return ids.filter((id) => s.cards[id] && s.cards[id].b >= 4).length / Math.max(1, ids.length);
 }
 
@@ -433,7 +459,10 @@ export const BADGES = [
   { id: "scrum", name: "Scrum master", desc: "Master 80% of Agile & Scrum", test: (s, l) => catShare(s, l, "pm", ["Agile & Scrum"]) >= 0.8 },
   { id: "numbers", name: "Fingertip facts", desc: "Master every fingertip number", test: (s, l) => catShare(s, l, "consult", ["Fingertip Numbers"]) >= 1 },
   { id: "level5", name: "Consultant", desc: "Reach level 5", test: (s) => levelInfo(s.xp).level >= 5 },
-  { id: "polymath", name: "Polymath", desc: "Master half of every track", test: (s, l) => ["ai", "consult", "pm"].every((t) => trackShare(s, l, t) >= 0.5) },
+  { id: "polymath", name: "Polymath", desc: "Master half of every track", test: (s, l) => ["ai", "consult", "pm", "data"].every((t) => trackShare(s, l, t) >= 0.5) },
+  { id: "sql", name: "Query whisperer", desc: "Master 80% of SQL & Databases", test: (s, l) => catShare(s, l, "data", ["SQL & Databases"]) >= 0.8 },
+  { id: "interview", name: "Interview ready", desc: "Master half of the interview questions", test: (s, l) => interviewShare(s, l) >= 0.5 },
+  { id: "words10", name: "Word collector", desc: "Drop 10 words for new cards", test: (s) => (s.inbox || []).length >= 10 },
 ];
 
 export function checkBadges() {

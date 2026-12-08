@@ -548,9 +548,268 @@ function capacity(rng) {
 
 export const PMGEN = { evm, pert, cpm, channels, takt, little, oee, pce, dpmo, sigma, rty, cpk, rpn, emv, velocity, capacity };
 
+// =====================================================================
+// Data & business analysis: funnels, experiments, statistics, customer and insurance metrics
+// =====================================================================
+const STAGES = ["Sent", "Delivered", "Read", "Clicked", "Paid"];
+const pts = (x) => trimNum(x * 100, 1);
+
+function funnelData(rng) {
+  const sent = pick(rng, [40, 50, 60, 80, 100, 120, 150, 200]) * 1000;
+  const weak = randInt(rng, 0, 3);
+  const rates = [0, 1, 2, 3].map((i) => (i === weak ? pick(rng, [0.15, 0.2, 0.25, 0.3, 0.35]) : pick(rng, [0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95])));
+  const counts = [sent];
+  for (const r of rates) counts.push(Math.round(counts[counts.length - 1] * r));
+  return { counts, weak };
+}
+const funnelLine = (c) => STAGES.map((s, i) => `${s} ${fmtIN(c[i], 0)}`).join(", ");
+
+function funnelOverall(rng) {
+  const { counts } = funnelData(rng);
+  const [s, d, r, c, p] = counts;
+  const v = p / s;
+  return {
+    topic: "Funnels & conversion",
+    q: `A payment-reminder funnel: ${funnelLine(counts)}. What is the end-to-end conversion from sent to paid?`,
+    ...build(rng, v, [p / d, p / r, p / c], (z) => fmtPct(z, 1)),
+    steps: [
+      `End to end = last step ÷ first step = ${fmtIN(p, 0)} ÷ ${fmtIN(s, 0)} = ${fmtPct(v, 1)}.`,
+      `Dividing by delivered (${fmtPct(p / d, 1)}) or read (${fmtPct(p / r, 1)}) gives a later-stage rate, not end to end.`,
+    ],
+  };
+}
+
+function funnelLeak(rng) {
+  const { counts, weak } = funnelData(rng);
+  const names = STAGES.slice(1).map((s, i) => `${STAGES[i]} to ${s}`);
+  return {
+    topic: "Funnels & conversion",
+    q: `${funnelLine(counts)}. Which step loses the largest share of the people who reach it?`,
+    ...buildStr(rng, names[weak], names.filter((_, i) => i !== weak)),
+    steps: [
+      ...names.map((n, i) => `${n}: ${fmtIN(counts[i + 1], 0)} ÷ ${fmtIN(counts[i], 0)} = ${fmtPct(counts[i + 1] / counts[i], 0)} carry on.`),
+      `${names[weak]} has the lowest step rate, so fix that step first, whatever the absolute drop elsewhere.`,
+    ],
+  };
+}
+
+function ppVsPct(rng) {
+  const a = pick(rng, [20, 25, 30, 40, 50, 60, 75, 80]);
+  const d = pick(rng, [2, 4, 5, 6, 8, 10, 12, 15]) * (rng() < 0.75 ? 1 : -1);
+  const b = a + d;
+  const sign = (x) => (x > 0 ? "+" : "−");
+  const label = (p, r) => `${sign(p)}${trimNum(Math.abs(p), 1)} percentage points (${fmtSignedPct(r, 1)} relative)`;
+  return {
+    topic: "Funnels & conversion",
+    q: `The delivery rate moved from ${a}% to ${b}%. Which description is right?`,
+    ...buildStr(rng, label(d, d / a), [label((d / a) * 100, d / 100), label(d, d / 100), label((d / a) * 100, d / a)]),
+    steps: [
+      `Percentage points: ${b} − ${a} = ${sign(d)}${Math.abs(d)} points.`,
+      `Relative change: ${sign(d)}${Math.abs(d)} ÷ ${a} = ${fmtSignedPct(d / a, 1)}.`,
+      "Say both when rates move: points for the absolute change, per cent for the relative one.",
+    ],
+  };
+}
+
+function abSig(rng) {
+  const n = pick(rng, [2000, 5000, 8000, 10000, 20000, 40000]);
+  const pc = pick(rng, [0.05, 0.08, 0.1, 0.12, 0.15, 0.2]);
+  const lift = pick(rng, [0.005, 0.01, 0.015, 0.02, 0.03]);
+  const xc = Math.round(n * pc), xv = Math.round(n * (pc + lift));
+  const p1 = xc / n, p2 = xv / n, pp = (xc + xv) / (2 * n);
+  const se = Math.sqrt(pp * (1 - pp) * (2 / n));
+  const z = (p2 - p1) / se;
+  const sig = Math.abs(z) >= 1.96;
+  return {
+    topic: "Experiments",
+    q: `A/B test: control ${fmtIN(xc, 0)} of ${fmtIN(n, 0)} paid; variant ${fmtIN(xv, 0)} of ${fmtIN(n, 0)}. What is the pooled two-proportion z-statistic?`,
+    ...build(rng, z, [z * Math.SQRT2, z / Math.SQRT2, z * 2], (v) => trimNum(v, 2)),
+    steps: [
+      `Rates: ${fmtPct(p1, 2)} vs ${fmtPct(p2, 2)}; pooled rate = ${fmtIN(xc + xv, 0)} ÷ ${fmtIN(2 * n, 0)} = ${fmtPct(pp, 2)}.`,
+      `Standard error = √(p(1 − p) × (1/n + 1/n)) = ${trimNum(se * 100, 2)} points.`,
+      `z = ${pts(p2 - p1)} ÷ ${trimNum(se * 100, 2)} = ${trimNum(z, 2)}. That's ${sig ? "at or above" : "below"} 1.96, so the difference ${sig ? "is" : "isn't"} significant at the 5% level.`,
+    ],
+  };
+}
+
+function sampleSize(rng) {
+  const p = pick(rng, [0.05, 0.1, 0.2, 0.3, 0.4, 0.5]);
+  const d = pick(rng, [0.005, 0.01, 0.02, 0.03, 0.05]);
+  const k = 16 * p * (1 - p), inv = 1 / d;
+  const n = k * inv * inv;
+  const fmt = (z) => fmtIN(roundSig(z, 2), 0);
+  return {
+    topic: "Experiments",
+    q: `Baseline conversion is ${fmtPct(p, 0)}. Roughly how many customers per group do you need to detect a ${pts(d)}-point lift (5% significance, 80% power)?`,
+    ...build(rng, n, [n / 4, n * 4, k * inv], fmt),
+    steps: [
+      "Rule of thumb: n ≈ 16 × p(1 − p) ÷ Δ².",
+      `16 × ${trimNum(p, 2)} × ${trimNum(1 - p, 2)} = ${trimNum(k, 2)}; Δ = ${pts(d)} points, so 1 ÷ Δ = ${trimNum(inv, 1)} and squared ≈ ${fmtIN(inv * inv, 0)}.`,
+      `n ≈ ${trimNum(k, 2)} × ${fmtIN(inv * inv, 0)} ≈ ${fmt(n)} per group. Halving the lift you want to detect quadruples the sample.`,
+    ],
+  };
+}
+
+function holdoutLift(rng) {
+  const N = pick(rng, [50, 80, 100, 150, 200, 250, 300]) * 1000;
+  const h = pick(rng, [30, 35, 40, 45, 50, 55, 60]);
+  const l = pick(rng, [2, 3, 4, 5, 6, 8]);
+  const v = (l / 100) * N;
+  return {
+    topic: "Experiments",
+    q: `A reminder went to ${fmtIN(N, 0)} customers and ${h + l}% paid on time, against ${h}% of a random holdout. How many extra on-time payments did the reminder cause?`,
+    ...build(rng, v, [((h + l) / 100) * N, (h / 100) * N, v / 10], (z) => fmtIN(Math.round(z), 0)),
+    steps: [
+      `Incremental rate = ${h + l}% − ${h}% = ${l} points.`,
+      `Extra payments = ${l}% × ${fmtIN(N, 0)} = ${fmtIN(v, 0)}.`,
+      `Claiming all ${fmtIN(((h + l) / 100) * N, 0)} payers credits the reminder with people who'd have paid anyway.`,
+    ],
+  };
+}
+
+function ciProp(rng) {
+  const n = pick(rng, [400, 625, 900, 1000, 1600, 2500, 10000]);
+  const p = pick(rng, [0.1, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.8]);
+  const x = Math.round(n * p);
+  const se = Math.sqrt((p * (1 - p)) / n);
+  const m = 1.96 * se;
+  return {
+    topic: "Statistics",
+    q: `${fmtIN(x, 0)} of ${fmtIN(n, 0)} surveyed customers are satisfied (${fmtPct(p, 0)}). What is the 95% margin of error?`,
+    ...build(rng, m, [se, m * 2, m / 2], (z) => `±${pts(z)} points`),
+    steps: [
+      `Standard error = √(p(1 − p) ÷ n) = √(${trimNum(p, 2)} × ${trimNum(1 - p, 2)} ÷ ${fmtIN(n, 0)}) = ${trimNum(se * 100, 2)} points.`,
+      `Margin = 1.96 × SE = ±${pts(m)} points, so the true rate is likely between ${pts(p - m)}% and ${pts(p + m)}%.`,
+      "Quadrupling the sample halves the margin.",
+    ],
+  };
+}
+
+function zScore(rng) {
+  const mean = pick(rng, [800, 1000, 1100, 1200, 1500, 2000]);
+  const sd = pick(rng, [50, 80, 100, 120, 150, 200]);
+  const z = pick(rng, [-2.5, -2, -1.5, 1.5, 2, 2.5, 3, 3.5]);
+  const x = mean + z * sd;
+  const verdict = Math.abs(z) >= 3 ? "Beyond ±3: very unusual, so check the data load before reporting it."
+    : Math.abs(z) >= 2 ? "Beyond ±2: unusual enough to investigate." : "Within ±2: ordinary day-to-day variation.";
+  return {
+    topic: "Statistics",
+    q: `Daily service requests average ${fmtIN(mean, 0)} with a standard deviation of ${sd}. Today there were ${fmtIN(x, 0)}. What is today's z-score?`,
+    ...build(rng, z, [z * 2, z / 2, -z], (v) => trimNum(v, 1)),
+    steps: [`z = (x − mean) ÷ SD = (${fmtIN(x, 0)} − ${fmtIN(mean, 0)}) ÷ ${sd} = ${trimNum(z, 1)}.`, verdict],
+  };
+}
+
+function meanVsMedian(rng) {
+  const vals = [pick(rng, [1, 2]), pick(rng, [2, 3]), pick(rng, [3, 4]), pick(rng, [4, 5]), pick(rng, [20, 25, 30, 40, 45])];
+  const sorted = vals.slice().sort((a, b) => a - b);
+  const median = sorted[2], mean = vals.reduce((a, b) => a + b, 0) / 5;
+  return {
+    topic: "Statistics",
+    q: `Five requests took ${shuffle(vals, rng).join(", ")} days to close. What is the median turnaround?`,
+    ...build(rng, median, [mean, sorted[1], sorted[4]], (z) => `${trimNum(z, 1)} days`),
+    steps: [
+      `Sort: ${sorted.join(", ")}. The middle value is ${median} days.`,
+      `The mean is ${trimNum(mean, 1)} days, pulled up by the ${sorted[4]}-day case, so the median is the better "typical" figure.`,
+    ],
+  };
+}
+
+function npsCalc(rng) {
+  const total = pick(rng, [200, 400, 500, 800, 1000, 1200]);
+  const P = Math.round(total * pick(rng, [0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6]));
+  const D = Math.round(total * pick(rng, [0.1, 0.15, 0.2, 0.25, 0.3]));
+  const Pa = total - P - D;
+  const v = ((P - D) / total) * 100;
+  return {
+    topic: "Customer metrics",
+    q: `${fmtIN(total, 0)} survey responses: ${P} promoters (9–10), ${Pa} passives (7–8) and ${D} detractors (0–6). What is the NPS?`,
+    ...build(rng, v, [((P - D) / (P + D)) * 100, (P / total) * 100, ((P - D - Pa) / total) * 100], (z) => trimNum(z, 0)),
+    steps: [
+      `Promoters = ${P} ÷ ${total} = ${fmtPct(P / total, 0)}; detractors = ${D} ÷ ${total} = ${fmtPct(D / total, 0)}.`,
+      `NPS = ${trimNum((P / total) * 100, 0)} − ${trimNum((D / total) * 100, 0)} = ${trimNum(v, 0)}. It's a score from −100 to +100, not a percentage; passives count in the total only.`,
+    ],
+  };
+}
+
+function stickiness(rng) {
+  const mau = pick(rng, [2, 3, 4, 5, 6, 8, 10]) * 100000;
+  const r = pick(rng, [0.08, 0.1, 0.12, 0.15, 0.2, 0.25, 0.3]);
+  const dau = Math.round(mau * r);
+  return {
+    topic: "Customer metrics",
+    q: `An app has ${fmtIN(mau, 0)} monthly active users and ${fmtIN(dau, 0)} daily active users. What is its DAU/MAU stickiness?`,
+    ...build(rng, r, [r * 2, r / 2, r * 3], (z) => fmtPct(z, 0)),
+    steps: [
+      `DAU ÷ MAU = ${fmtIN(dau, 0)} ÷ ${fmtIN(mau, 0)} = ${fmtPct(r, 0)}.`,
+      `Roughly, the average monthly user opens the app on ${trimNum(r * 30, 1)} days a month.`,
+    ],
+  };
+}
+
+function clvCalc(rng) {
+  const m = pick(rng, [1200, 1500, 2000, 2500, 3000, 4000]);
+  const r = pick(rng, [0.7, 0.75, 0.8, 0.85, 0.9]);
+  const d = pick(rng, [0.08, 0.1, 0.12]);
+  const v = (m * r) / (1 + d - r);
+  const fmt = (z) => "₹" + fmtIN(Math.round(z / 10) * 10, 0);
+  return {
+    topic: "Customer metrics",
+    q: `A customer brings ₹${fmtIN(m, 0)} of margin a year, ${fmtPct(r, 0)} of customers stay each year and the discount rate is ${fmtPct(d, 0)}. Using CLV ≈ m × r ÷ (1 + d − r), what is the lifetime value?`,
+    ...build(rng, v, [m / (1 - r), (m * r) / (1 - r), m * r], fmt),
+    steps: [
+      `Denominator: 1 + ${trimNum(d, 2)} − ${trimNum(r, 2)} = ${trimNum(1 + d - r, 2)}.`,
+      `CLV = ${fmtIN(m, 0)} × ${trimNum(r, 2)} ÷ ${trimNum(1 + d - r, 2)} ≈ ${fmt(v)}.`,
+      `Lifting retention by 5 points to ${fmtPct(r + 0.05, 0)} would give about ${fmt((m * (r + 0.05)) / (1 + d - r - 0.05))}: retention compounds.`,
+    ],
+  };
+}
+
+function persistencyCalc(rng) {
+  const N = pick(rng, [8000, 12000, 16000, 20000, 25000]);
+  const P = pick(rng, [40, 48, 60, 72, 90, 100]);
+  const rc = pick(rng, [0.68, 0.72, 0.75, 0.78, 0.8, 0.84]);
+  const rp = clamp(rc + pick(rng, [-0.06, -0.04, 0.03, 0.05, 0.07]), 0.5, 0.95);
+  const n = Math.round(N * rc), p = Math.round(P * rp * 10) / 10;
+  const byPrem = rng() < 0.5;
+  const vc = n / N, vp = p / P, v = byPrem ? vp : vc;
+  return {
+    topic: "Insurance KPIs",
+    q: `An issue cohort has ${fmtIN(N, 0)} policies with ₹${P} crore of annualised premium. At the 13th month, ${fmtIN(n, 0)} policies carrying ₹${trimNum(p, 1)} crore paid their renewal. What is 13th-month persistency by ${byPrem ? "premium" : "number of policies"}?`,
+    ...build(rng, v, [byPrem ? vc : vp, 1 - v, v - 0.05], (z) => fmtPct(z, 1)),
+    steps: [
+      `By number of policies: ${fmtIN(n, 0)} ÷ ${fmtIN(N, 0)} = ${fmtPct(vc, 1)}.`,
+      `By premium: ₹${trimNum(p, 1)} ÷ ₹${P} crore = ${fmtPct(vp, 1)}.`,
+      `Premium persistency is ${vp > vc ? "higher, so larger policies are renewing better" : "lower, so larger policies are lapsing more"}: worth a look by ticket size.`,
+    ],
+  };
+}
+
+function apeCalc(rng) {
+  const R = pick(rng, [120, 180, 240, 300, 450, 600]);
+  const S = pick(rng, [100, 200, 250, 400, 500, 800]);
+  const v = R + 0.1 * S;
+  return {
+    topic: "Insurance KPIs",
+    q: `New business this quarter: ₹${R} crore of annualised regular premium and ₹${S} crore of single premium. What is the APE?`,
+    ...build(rng, v, [R + S, R, R + 0.5 * S], (z) => money(z, 0)),
+    steps: [
+      "APE = annualised regular premium + 10% of single premium.",
+      `= ${R} + 0.1 × ${S} = ₹${fmtIN(v, 0)} crore.`,
+      `Counting single premium in full (₹${fmtIN(R + S, 0)} crore) would overstate sales.`,
+    ],
+  };
+}
+
+export const DATAGEN = {
+  funnelOverall, funnelLeak, ppVsPct, abSig, sampleSize, holdoutLift, ciProp, zScore, meanVsMedian,
+  npsCalc, stickiness, clvCalc, persistencyCalc, apeCalc,
+};
+
 export const DRILLS = {
   math: { name: "Case maths", track: "consult", gens: MATH },
   pm: { name: "PM & Six Sigma formulas", track: "pm", gens: PMGEN },
+  data: { name: "Data & analytics maths", track: "data", gens: DATAGEN },
 };
 
 export function drillTopics(set) {

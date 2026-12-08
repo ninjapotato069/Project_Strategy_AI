@@ -6,12 +6,16 @@ on:
     - cron: "7 1,7,13,17 * * *"
   push:
     branches: [main]
+  # "Drop a word" in the app files an issue; process it straight away instead of waiting for the schedule
+  issues:
+    types: [opened, reopened]
   workflow_dispatch:
 
 permissions:
   contents: write
   pages: write
   id-token: write
+  issues: write
 
 concurrency:
   group: refresh-and-deploy
@@ -19,6 +23,11 @@ concurrency:
 
 jobs:
   refresh:
+    # only the owner's "Drop a word" issues start a run (inbox.py also ignores everyone else's)
+    if: >-
+      github.event_name != 'issues' ||
+      (github.event.issue.author_association == 'OWNER' &&
+       (startsWith(github.event.issue.title, 'Inbox:') || contains(github.event.issue.body, 'psai-inbox')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -35,6 +44,15 @@ jobs:
       - name: Build the content library
         run: python3 scripts/build_content.py
 
+      - name: Turn dropped words into cards
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+        run: |
+          python3 scripts/inbox.py
+          python3 scripts/build_content.py
+
       - name: Refresh headlines, buzz radar and drop
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -45,7 +63,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/
+          git add data/ content/
           if git diff --cached --quiet; then
             echo "No data changes"
           else

@@ -31,6 +31,7 @@
   --blue: #2348c4;
   --green: #11845b;
   --red: #c8372d;
+  --violet: #7a3fb4;
   --hl: #ffe45c;
   --hl-soft: rgba(255, 220, 70, 0.55);
   --on-pen: #ffffff;
@@ -54,6 +55,7 @@
   --blue: #89a5ff;
   --green: #4fcb9c;
   --red: #ff857a;
+  --violet: #c4a1ff;
   --hl: #f0d34a;
   --hl-soft: rgba(240, 211, 74, 0.28);
   --on-pen: #0e131a;
@@ -86,6 +88,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pen-ai { --pen: var(--blue); }
 .pen-consult { --pen: var(--green); }
 .pen-pm { --pen: var(--red); }
+.pen-data { --pen: var(--violet); }
 .pen-ink { --pen: var(--ink); }
 
 /* ---------- shell ---------- */
@@ -98,10 +101,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .top-in { max-width: 760px; margin: 0 auto; padding: 10px 16px 9px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 15px; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; }
 .brand svg { flex: none; }
-.streak { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 15px; }
+.streak { display: flex; align-items: center; gap: 4px; font-weight: 600; font-size: 15px; color: inherit; text-decoration: none; }
 .streak svg { color: var(--red); }
 .streak.cold svg { color: var(--ink-3); }
-.lvl { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.lvl { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); text-decoration: none; }
 .lvl b { color: var(--ink); font-weight: 600; }
 .xpbar { flex: 1; height: 6px; background: var(--paper-sunk); border-radius: 3px; overflow: hidden; }
 .xpbar i { display: block; height: 100%; background: var(--blue); border-radius: 3px; transition: width 0.5s ease; }
@@ -369,3 +372,12 @@ details.bk > summary { cursor: pointer; font-weight: 600; font-size: 15px; paddi
 .bk-row { display: flex; align-items: center; gap: 10px; }
 .bk-row > div { flex: 1; }
 .bk-row b { font-weight: 600; font-size: 14.5px; }
+
+/* ---------- data track, interview questions and dropped words ---------- */
+.flash .term.question { font-size: 21px; font-weight: 600; line-height: 1.3; }
+pre.code { margin: 8px 0 12px; overflow-x: auto; white-space: pre; font-size: 13px; line-height: 1.5; }
+.word-row { display: flex; align-items: center; gap: 10px; }
+.word-row > div { flex: 1; min-width: 0; }
+.word-row b { font-weight: 600; }
+.word-row .chip { flex: none; max-width: 52%; white-space: normal; text-align: left; }
+@media (min-width: 700px) { .flash .term.question { font-size: 24px; } }

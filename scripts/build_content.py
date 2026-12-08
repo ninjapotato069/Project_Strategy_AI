@@ -8,7 +8,13 @@ Format (one entry per '## ' heading):
     key: value               <- a field
     more text                <- continues the previous field (new line)
 
-Card keys:      aka, lvl, def, why, ex, f, rel, buzz
+Card keys:      aka, lvl, def, why, ex, f, rel, buzz, src, code
+                kind: qa marks an interview question (title = question) with
+                test (what's tested), def (how to answer), ex (model answer),
+                code, fu (follow-ups), story (make it yours)
+Inbox keys:     card keys plus track (ai|consult|pm|data) and added (date);
+                content/inbox.md holds words dropped in the app (scripts/inbox.py).
+                Problems in inbox.md are warnings, never build failures.
 Case keys:      type, firm, lvl, time, prompt, clarify, structure, data,
                 analysis, reco, tests, traps, fingertips
 Guess keys:     lvl, type, answer, ans, approach, check, tips
@@ -30,11 +36,15 @@ CONTENT = ROOT / "content"
 OUT = ROOT / "data" / "library.json"
 
 TRACKS = {
-    "ai": {"name": "AI & Agentic", "file": "ai.md"},
-    "consult": {"name": "Consulting", "file": "consulting.md"},
-    "pm": {"name": "PM, Lean & Six Sigma", "file": "pm.md"},
+    "ai": {"name": "AI & Agentic", "files": ["ai.md"]},
+    "consult": {"name": "Consulting", "files": ["consulting.md"]},
+    "pm": {"name": "PM, Lean & Six Sigma", "files": ["pm.md"]},
+    "data": {"name": "Data & Business Analysis", "files": ["data.md", "interview.md"]},
 }
-CARD_KEYS = {"aka", "lvl", "def", "why", "ex", "f", "rel", "buzz"}
+CARD_KEYS = {"aka", "lvl", "def", "why", "ex", "f", "rel", "buzz", "src", "code", "kind", "test", "fu", "story"}
+INBOX_KEYS = CARD_KEYS | {"track", "added"}
+INBOX = "inbox.md"
+YOUR_WORDS = "Your words"
 CASE_KEYS = {"type", "firm", "lvl", "time", "prompt", "clarify", "structure", "data",
              "analysis", "reco", "tests", "traps", "fingertips"}
 GUESS_KEYS = {"lvl", "type", "answer", "ans", "approach", "check", "tips"}
@@ -138,44 +148,92 @@ def split_term(title: str) -> tuple[str, list[str]]:
     return title, aliases
 
 
+def make_card(e: dict, tid: str, where: str) -> dict:
+    f = e["fields"]
+    if not e["cat"]:
+        errors.append(f"{where}: card before any '# Category' line")
+    if not f.get("def"):
+        errors.append(f"{where}: missing def")
+    kind = f.get("kind", "").strip()
+    if kind and kind != "qa":
+        errors.append(f"{where}: kind must be 'qa'")
+    term, auto_alias = (e["title"], []) if kind == "qa" else split_term(e["title"])
+    aka = [a.strip() for a in f.get("aka", "").split(",") if a.strip()]
+    for a in auto_alias:
+        if a.lower() not in {x.lower() for x in aka}:
+            aka.append(a)
+    card = {
+        "id": f"{tid}:{slug(term)}",
+        "track": tid,
+        "cat": e["cat"],
+        "term": term,
+        "aka": aka,
+        "lvl": lvl_of(f, where),
+        "def": f.get("def", ""),
+    }
+    if kind:
+        card["kind"] = kind
+    for k in ("why", "ex", "f", "src", "code", "test", "fu", "story"):
+        if f.get(k):
+            card[k] = f[k]
+    if f.get("rel"):
+        card["rel"] = [r.strip() for r in f["rel"].split(";") if r.strip()]
+    if f.get("buzz", "").lower() in ("off", "no", "0"):
+        card["nobuzz"] = 1
+    return card
+
+
+def build_inbox(cards: list[dict], tracks_meta: dict) -> None:
+    """Cards made from words dropped in the app. Anything wrong here is a warning: the build must not fail."""
+    path = CONTENT / INBOX
+    if not path.exists():
+        return
+    n_err = len(errors)
+    entries = parse_file(path, INBOX_KEYS)
+    warnings.extend(f"(inbox) {e}" for e in errors[n_err:])
+    del errors[n_err:]
+    seen = {c["id"] for c in cards}
+    names = {n.lower() for c in cards for n in [c["term"], *c["aka"]]}
+    for e in entries:
+        f = e["fields"]
+        where = f"{INBOX}:{e['line']} '{e['title']}'"
+        tid = f.get("track", "").strip().lower()
+        if tid not in TRACKS:
+            warnings.append(f"{where}: track must be one of {sorted(TRACKS)}; skipped")
+            continue
+        n_err = len(errors)
+        card = make_card({**e, "cat": e["cat"] or YOUR_WORDS}, tid, where)
+        if len(errors) > n_err:
+            warnings.extend(f"(inbox) {x}; skipped" for x in errors[n_err:])
+            del errors[n_err:]
+            continue
+        if card["id"] in seen or card["term"].lower() in names:
+            warnings.append(f"{where}: already in the library; skipped")
+            continue
+        card["inbox"] = 1
+        if f.get("added"):
+            card["added"] = f["added"].strip()
+        cards.append(card)
+        seen.add(card["id"])
+        names.update(n.lower() for n in [card["term"], *card["aka"]])
+        if card["cat"] not in tracks_meta[tid]["cats"]:
+            tracks_meta[tid]["cats"].append(card["cat"])
+
+
 def build_cards() -> tuple[list[dict], dict]:
     cards: list[dict] = []
     tracks_meta = {}
     for tid, meta in TRACKS.items():
-        path = CONTENT / meta["file"]
         cats: list[str] = []
-        for e in parse_file(path, CARD_KEYS):
-            f = e["fields"]
-            where = f"{path.name}:{e['line']} '{e['title']}'"
-            if not e["cat"]:
-                errors.append(f"{where}: card before any '# Category' line")
-            if not f.get("def"):
-                errors.append(f"{where}: missing def")
-            term, auto_alias = split_term(e["title"])
-            aka = [a.strip() for a in f.get("aka", "").split(",") if a.strip()]
-            for a in auto_alias:
-                if a.lower() not in {x.lower() for x in aka}:
-                    aka.append(a)
-            card = {
-                "id": f"{tid}:{slug(term)}",
-                "track": tid,
-                "cat": e["cat"],
-                "term": term,
-                "aka": aka,
-                "lvl": lvl_of(f, where),
-                "def": f.get("def", ""),
-            }
-            for k in ("why", "ex", "f"):
-                if f.get(k):
-                    card[k] = f[k]
-            if f.get("rel"):
-                card["rel"] = [r.strip() for r in f["rel"].split(";") if r.strip()]
-            if f.get("buzz", "").lower() in ("off", "no", "0"):
-                card["nobuzz"] = 1
-            cards.append(card)
-            if e["cat"] and e["cat"] not in cats:
-                cats.append(e["cat"])
+        for fname in meta["files"]:
+            path = CONTENT / fname
+            for e in parse_file(path, CARD_KEYS):
+                card = make_card(e, tid, f"{path.name}:{e['line']} '{e['title']}'")
+                cards.append(card)
+                if e["cat"] and e["cat"] not in cats:
+                    cats.append(e["cat"])
         tracks_meta[tid] = {"name": meta["name"], "cats": cats}
+    build_inbox(cards, tracks_meta)
 
     # resolve 'rel' terms to ids (same track first, then any track)
     index: dict[str, str] = {}
