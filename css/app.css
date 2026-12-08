@@ -1,5 +1,6 @@
 /* Project Strategy AI: "case pad" design system.
    Squared paper, a 4-colour pen (blue = AI, green = Consulting, red = PM),
+   violet for Data, sepia ink for Soft skills,
    a highlighter for your own marks, and handwriting only for scores. */
 
 @font-face { font-family: "Plex"; font-weight: 400; font-display: swap; src: url(../fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2");
@@ -32,6 +33,7 @@
   --green: #11845b;
   --red: #c8372d;
   --violet: #7a3fb4;
+  --sepia: #a3550a;
   --hl: #ffe45c;
   --hl-soft: rgba(255, 220, 70, 0.55);
   --on-pen: #ffffff;
@@ -56,6 +58,7 @@
   --green: #4fcb9c;
   --red: #ff857a;
   --violet: #c4a1ff;
+  --sepia: #f3a95b;
   --hl: #f0d34a;
   --hl-soft: rgba(240, 211, 74, 0.28);
   --on-pen: #0e131a;
@@ -89,6 +92,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pen-consult { --pen: var(--green); }
 .pen-pm { --pen: var(--red); }
 .pen-data { --pen: var(--violet); }
+.pen-soft { --pen: var(--sepia); }
 .pen-ink { --pen: var(--ink); }
 
 /* ---------- shell ---------- */
@@ -118,10 +122,10 @@ main { max-width: 760px; margin: 0 auto; padding: 14px 16px calc(92px + env(safe
   border-top: 1px solid var(--rule);
   padding-bottom: env(safe-area-inset-bottom);
 }
-.nav-in { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); }
+.nav-in { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(6, 1fr); }
 .nav a {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 8px 2px 7px; font-size: 11.5px; font-weight: 500; color: var(--ink-3); text-decoration: none;
+  padding: 8px 1px 7px; font-size: 11px; font-weight: 500; color: var(--ink-3); text-decoration: none; white-space: nowrap; letter-spacing: -0.01em;
   border-top: 2.5px solid transparent; margin-top: -1px;
 }
 .nav a svg { width: 22px; height: 22px; }
@@ -381,3 +385,63 @@ pre.code { margin: 8px 0 12px; overflow-x: auto; white-space: pre; font-size: 13
 .word-row b { font-weight: 600; }
 .word-row .chip { flex: none; max-width: 52%; white-space: normal; text-align: left; }
 @media (min-width: 700px) { .flash .term.question { font-size: 24px; } }
+
+/* ---------- soft skills: guides ---------- */
+.lead-guide { display: block; color: inherit; text-decoration: none; }
+.lead-guide .lead-t { display: block; font-size: 22px; font-weight: 650; line-height: 1.2; letter-spacing: -0.02em; margin: 4px 0 4px; }
+.lead-guide .lead-d { display: block; color: var(--ink-2); font-size: 14.5px; }
+.route { list-style: none; counter-reset: r; margin: 14px 0 16px; padding: 0; }
+.route li { counter-increment: r; position: relative; padding: 4px 0 4px 32px; font-size: 15px; font-weight: 500; }
+.route li::before { content: counter(r); position: absolute; left: 0; top: 4px; width: 21px; height: 21px; border-radius: 50%; border: 1.5px solid var(--pen); color: var(--pen); background: var(--paper-raised); font-size: 11.5px; font-weight: 700; display: grid; place-items: center; }
+.route li:not(:last-child)::after { content: ""; position: absolute; left: 10.5px; top: 25px; bottom: -4px; width: 1.5px; background: color-mix(in srgb, var(--pen) 40%, transparent); }
+.steps { list-style: none; counter-reset: s; margin: 18px 0 0; padding: 0; }
+.steps > li { counter-increment: s; position: relative; padding: 0 0 20px 40px; }
+.steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--pen); color: var(--on-pen); font-weight: 700; font-size: 14px; display: grid; place-items: center; }
+.steps > li:not(:last-child)::after { content: ""; position: absolute; left: 13.5px; top: 32px; bottom: 4px; width: 1.5px; background: color-mix(in srgb, var(--pen) 35%, transparent); }
+.steps h3, .kit h3 { margin: 3px 0 4px; font-size: 17px; line-height: 1.3; }
+.goal { margin: 0 0 6px; font-weight: 600; color: var(--ink-2); font-size: 14.5px; }
+.say { background: color-mix(in srgb, var(--pen) 8%, var(--paper-raised)); border-left: 3px solid var(--pen); border-radius: 0 6px 6px 0; padding: 8px 12px 6px; margin: 10px 0; }
+.say-h { font-size: 12.5px; font-weight: 600; color: var(--pen); margin-bottom: 2px; }
+.say ul { list-style: none; padding: 0; margin: 0; }
+.say li { padding: 4px 0; font-size: 15.5px; line-height: 1.4; }
+.say li + li { border-top: 1px dashed color-mix(in srgb, var(--pen) 25%, transparent); }
+.avoid, .why { font-size: 14px; color: var(--ink-2); margin: 6px 0 0; }
+.kit { border: 1.5px dashed color-mix(in srgb, var(--pen) 60%, transparent); border-radius: 8px; padding: 10px 14px 12px; margin: 4px 0 14px; background: var(--paper-sunk); }
+.kit h3 { color: var(--pen); }
+
+/* ---------- soft skills: daily practice ---------- */
+.rungs { list-style: none; display: flex; align-items: flex-end; gap: 5px; height: 36px; margin: 12px 0 4px; padding: 0; }
+.rungs li { flex: 1; border-radius: 3px; background: var(--paper-sunk); border: 1px solid var(--rule); }
+.rungs li:nth-child(1) { height: 28%; } .rungs li:nth-child(2) { height: 42%; } .rungs li:nth-child(3) { height: 57%; }
+.rungs li:nth-child(4) { height: 71%; } .rungs li:nth-child(5) { height: 86%; } .rungs li:nth-child(6) { height: 100%; }
+.rungs li.got { background: color-mix(in srgb, var(--pen) 40%, var(--paper-raised)); border-color: transparent; }
+.rungs li.now { background: var(--pen); border-color: var(--pen); }
+.reps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rep { background: var(--paper-raised); border: 1px solid var(--rule); border-left: 4px solid var(--pen); border-radius: 6px; padding: 10px 14px 12px; }
+.rep h3 { margin: 4px 0 4px; font-size: 16.5px; }
+.rep .prose p:last-child { margin-bottom: 2px; }
+.rep.done { background: var(--paper-sunk); }
+.rep.done h3 { color: var(--ink-2); }
+.tip { font-size: 14px; color: var(--ink-2); margin: 4px 0; }
+.tip b { color: var(--pen); }
+.rep details { margin-top: 6px; }
+.rep summary { font-size: 13.5px; color: var(--ink-3); cursor: pointer; }
+.rep .btnrow { margin-top: 10px; }
+.week { list-style: none; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 0; padding: 0; font-size: 12px; color: var(--ink-3); }
+.week li { background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 6px; padding: 9px 0 6px; display: grid; gap: 6px; justify-items: center; }
+.week li.today { border-color: var(--pen); color: var(--ink); font-weight: 600; }
+.week .dots { display: flex; gap: 3px; }
+.week .dots i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--pen) 50%, transparent); }
+.week .dots i.on { background: var(--pen); border-color: var(--pen); }
+.mini-reps { list-style: none; margin: 8px 0 0; padding: 0; }
+.mini-reps li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--rule); }
+.mini-reps a { color: var(--ink); text-decoration: none; font-weight: 500; font-size: 15px; line-height: 1.3; }
+.mini-reps li.done a { color: var(--ink-3); text-decoration: line-through; text-decoration-color: var(--pen); }
+.mini-reps .btn { flex: none; }
+.refl { padding: 8px 0; border-top: 1px solid var(--rule); }
+
+/* ---------- soft skills: speak for 60 seconds ---------- */
+.topic { font-size: 23px; font-weight: 650; line-height: 1.25; letter-spacing: -0.015em; margin: 6px 0 8px; }
+.clock { font-family: var(--hand); font-size: 60px; line-height: 1; color: var(--pen); margin: 16px 0 8px; font-variant-numeric: tabular-nums; }
+.clock.over { color: var(--red); }
+@media (max-width: 370px) { .nav a { font-size: 10.5px; } }

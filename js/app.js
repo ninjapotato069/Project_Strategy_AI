@@ -10,10 +10,10 @@ import { initUpdates, onUpdate, updates, check, applyUpdate, apkUpdate, android 
 const REPO = "https://github.com/ninjapotato069/Project_Strategy_AI";
 const $view = document.getElementById("view");
 const REPO_SLUG = "ninjapotato069/Project_Strategy_AI";
-const TRACKS = ["ai", "consult", "pm", "data"];
-const PEN = { ai: "pen-ai", consult: "pen-consult", pm: "pen-pm", data: "pen-data" };
-const TRACK_HOME = { ai: "#/ai", consult: "#/consult/toolkit", pm: "#/pm", data: "#/data" };
-const TRACK_SHORT = { ai: "AI", consult: "Consulting", pm: "PM", data: "Data & BA" };
+const TRACKS = ["ai", "consult", "pm", "data", "soft"];
+const PEN = { ai: "pen-ai", consult: "pen-consult", pm: "pen-pm", data: "pen-data", soft: "pen-soft" };
+const TRACK_HOME = { ai: "#/ai", consult: "#/consult/toolkit", pm: "#/pm", data: "#/data", soft: "#/soft/learn" };
+const TRACK_SHORT = { ai: "AI", consult: "Consulting", pm: "PM", data: "Data & BA", soft: "Soft skills" };
 const SLOT_LABELS = ["Morning drop", "Midday drop", "Evening drop", "Night drop"];
 
 let LIB = null;
@@ -22,13 +22,14 @@ let INBOX = null; // data/inbox.json: what the refresh did with dropped words
 const QA_CATS = new Set(); // "track|category" for interview-question categories
 const NAMES = new Map(); // normalised card name or alias -> card id, to spot words that are already cards
 const CARDS = new Map();
-const BY_TRACK = { ai: [], consult: [], pm: [], data: [] };
+const PRACTICE = new Map(); // practice id -> daily practice item
+const BY_TRACK = { ai: [], consult: [], pm: [], data: [], soft: [] };
 const BY_CAT = new Map();
-const NEW_ORDER = { ai: [], consult: [], pm: [], data: [] };
+const NEW_ORDER = { ai: [], consult: [], pm: [], data: [], soft: [] };
 let SESSION = null;
 let LAST_MISTAKES = [];
 let TICK = null;
-const UI = { cat: { ai: "All", consult: "All", pm: "All", data: "All" }, q: { ai: "", consult: "", pm: "", data: "" }, topic: { math: "", pm: "", data: "" } };
+const UI = { cat: { ai: "All", consult: "All", pm: "All", data: "All", soft: "All" }, q: { ai: "", consult: "", pm: "", data: "", soft: "" }, topic: { math: "", pm: "", data: "" }, speak: -1 };
 const DRILL_META = {
   math: { title: "Case maths sprint", short: "Case maths", tab: "consult", pen: "pen-consult", track: "consult" },
   pm: { title: "Formula sprint", short: "Formula sprint", tab: "pm", pen: "pen-pm", track: "pm" },
@@ -88,6 +89,10 @@ function dueIn(ts) {
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 function askClaude(term, track = "ai") {
+  if (track === "soft") {
+    const p = `Coach me on "${term}" as a practical soft skill: what it is and why it works, three things I could actually say at work using it, the most common mistake people make, and a five-minute exercise to practise it today.`;
+    return "https://claude.ai/new?q=" + enc(p);
+  }
   const ctx = { ai: "an AI and agentic-AI", consult: "a strategy-consulting", pm: "a programme/project management and Lean Six Sigma", data: "a data analyst and business analyst" }[track] || "an AI";
   const prompt = `Explain "${term}" for ${ctx} interview: what it is, how it works, a real business example, common misconceptions, and two likely interview questions with crisp model answers.`;
   return "https://claude.ai/new?q=" + enc(prompt);
@@ -149,7 +154,9 @@ function indexLibrary() {
     for (let i = 0; groups.some((g) => i < g.length); i++) groups.forEach((g) => { if (i < g.length) out.push(g[i]); });
     NEW_ORDER[t] = out;
   }
-  St.setLibrary({ cards: all });
+  PRACTICE.clear();
+  for (const p of LIB.practice?.items || []) PRACTICE.set(p.id, p);
+  St.setLibrary({ cards: all, guides: (LIB.guides || []).length });
 }
 const isQA = (c) => c?.kind === "qa";
 const catsOf = (t) => [...(LIB.tracks[t]?.cats || []).filter((c) => !QA_CATS.has(`${t}|${c}`)), ...(t === "ai" && St.state().custom.length ? ["My additions"] : [])];
@@ -272,6 +279,9 @@ const ROUTES = [
   [/^#\/pm(?:\/(learn|quiz|drill))?$/, (m) => viewTrack("pm", m[1] || "learn")],
   [/^#\/consult(?:\/(cases|guess|toolkit|math))?$/, (m) => viewConsult(m[1] || "cases")],
   [/^#\/data(?:\/(learn|interview|quiz|drill))?$/, (m) => viewData(m[1] || "learn")],
+  [/^#\/soft(?:\/(guides|practice|learn|quiz))?$/, (m) => viewSoft(m[1] || "guides")],
+  [/^#\/guide\/(.+)$/, (m) => viewGuide(decodeURIComponent(m[1]))],
+  [/^#\/speak$/, () => viewSpeak()],
   [/^#\/inbox$/, () => viewInbox()],
   [/^#\/me$/, () => viewMe()],
   [/^#\/card\/(.+)$/, (m) => viewCard(decodeURIComponent(m[1]))],
@@ -412,12 +422,14 @@ function viewToday() {
       <a class="tile pen-ai ${dropDone ? "done" : ""}" href="#/drop"><span>${esc(drop.label)}</span><span class="big">${drop.cards.length}</span><b>${dropDone ? "Collected" : "Fresh cards, +30 XP"}</b></a>
       <a class="tile pen-pm" href="#/study/new"><span>Learn new</span><span class="big">${Math.min(newLeft, 10)}</span><b>${newLeft ? "Next new cards" : "Today's new cards done"}</b></a>
     </div>
+    ${practiceSection()}
     ${newsSection(6)}
     ${radarSection(false)}
     ${wordsSection()}
     <h2>Quick drills</h2>
     <ul class="rows">
       <li><a class="row pen-data" href="#/study/${enc("qa:data")}"><div class="row-t">Interview questions</div><div class="row-d">Data and business analyst questions with model answers. Answer out loud, then check.</div></a></li>
+      <li><a class="row pen-soft" href="#/speak"><div class="row-t">Speak for 60 seconds</div><div class="row-d">A random topic and a timer. Practise answering on the spot without freezing.</div></a></li>
       <li><a class="row pen-consult" href="#/drill/math"><div class="row-t">Case maths sprint</div><div class="row-d">10 generated questions: percentages, growth, breakeven, valuation, units.</div></a></li>
       <li><a class="row pen-data" href="#/drill/data"><div class="row-t">Analytics maths sprint</div><div class="row-d">Funnels, A/B tests, sample sizes, margins of error, NPS, persistency and APE.</div></a></li>
       <li><a class="row pen-pm" href="#/drill/pm"><div class="row-t">PM and Six Sigma formulas sprint</div><div class="row-d">Earned value, PERT, critical path, takt, Little's Law, DPMO, Cpk and more.</div></a></li>
@@ -468,6 +480,7 @@ function libraryHTML(track) {
 function trackTabs(track, tab) {
   const tabs = track === "ai" ? [["learn", "Learn"], ["quiz", "Quiz"], ["buzz", "Buzz & news"]]
     : track === "data" ? [["learn", "Learn"], ["interview", "Interview"], ["quiz", "Quiz"], ["drill", "Drills"]]
+      : track === "soft" ? [["guides", "Guides"], ["practice", "Daily practice"], ["learn", "Tips"], ["quiz", "Quiz"]]
       : [["learn", "Learn"], ["quiz", "Quiz"], ["drill", "Formula drills"]];
   return `<nav class="tabs ${PEN[track]}" aria-label="${esc(trackName(track))} sections">${tabs.map(([k, l]) => `<a href="#/${track}/${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
 }
@@ -482,7 +495,7 @@ function quizLauncher(track) {
   }).join("");
   return `<div class="sheet pen-edge ${PEN[track]}">
       <h2 class="mt0">Mixed quiz</h2>
-      <p class="sub">10 questions from the whole ${esc(trackName(track))} deck, including ${scen} interview-style scenarios. Wrong answers go back into your review queue.</p>
+      <p class="sub">10 questions from the whole ${esc(trackName(track))} deck, including ${scen} ${track === "soft" ? "real-life" : "interview-style"} scenarios. Wrong answers go back into your review queue.</p>
       <a class="btn pen wide" href="#/quiz/${enc(`track:${track}`)}">Start a 10-question quiz</a>
       <p class="small" style="margin:10px 0 0">All-time quiz accuracy: ${s.quiz.n ? Math.round((s.quiz.ok / s.quiz.n) * 100) + "%" : "no answers yet"}</p>
     </div>
@@ -567,7 +580,7 @@ function viewCard(id) {
       <div class="prose">${md(c.def)}</div>
       ${c.why ? `<h3>Why it matters</h3><div class="prose">${md(c.why)}</div>` : ""}
       ${c.ex ? `<h3>Example</h3><div class="prose">${md(c.ex)}</div>` : ""}
-      ${c.f ? `<h3>Formula</h3><div class="formula">${esc(c.f)}</div>` : ""}`;
+      ${c.f ? `<h3>${c.track === "soft" ? "The structure" : "Formula"}</h3><div class="formula">${esc(c.f)}</div>` : ""}`;
   show(`<p class="small mt0">${back}</p>
     <article class="sheet pen-edge ${PEN[c.track]}">
       <div class="kicker">${esc(qa ? c.cat.replace(/^Interview: /, "Interview question: ") : c.cat)}</div>
@@ -676,7 +689,7 @@ function viewInbox() {
     .map((x) => ({ term: x.term, track: x.track, at: (x.at || 0) * 1000, via: "api" }));
   const rows = [...mine, ...others].slice(0, 60).map((it) => `<li class="row word-row"><div><b>${esc(it.term)}</b>
       <div class="row-m">${esc(it.track && it.track !== "auto" ? TRACK_SHORT[it.track] || it.track : "Any track")}${it.at ? `, ${esc(timeAgo(it.at))}` : ""}</div></div>${wordStatus(it)}</li>`).join("");
-  const trackOpts = [["auto", "Let the refresh decide"], ["ai", "AI & Agentic"], ["data", "Data & Business Analysis"], ["consult", "Consulting"], ["pm", "PM, Lean & Six Sigma"]]
+  const trackOpts = [["auto", "Let the refresh decide"], ["ai", "AI & Agentic"], ["data", "Data & Business Analysis"], ["consult", "Consulting"], ["pm", "PM, Lean & Six Sigma"], ["soft", "Soft Skills"]]
     .map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
   show(`<h1>Drop a word</h1>
     <p class="sub">Heard a term in a meeting, a webinar or the news? Save it here. The next refresh looks it up and turns it into a card with a definition, why it matters and a source.</p>
@@ -771,6 +784,271 @@ async function checkInbox(btn) {
 }
 
 // ---------------------------------------------------------------- study (flashcards)
+// ---------------------------------------------------------------- soft skills
+const SLOT_AREAS = [["conversation"], ["listening", "speaking"], ["presence", "mindset", "relationships"]];
+const REPS_TO_CLIMB = 5;
+const dayNum = (day) => Math.round(Date.parse(`${day}T12:00:00Z`) / 86400000);
+const areaName = (a) => LIB.practice?.areas?.[a] || a;
+const cardChip = (id) => { const c = CARDS.get(id); return c ? `<a class="chip ${PEN[c.track]}" href="#/card/${enc(c.id)}">${esc(shortTerm(c.term))}</a>` : ""; };
+const relChips = (rel) => (rel || []).filter((r) => r.id && CARDS.has(r.id)).map((r) => cardChip(r.id)).join("");
+
+function viewSoft(tab) {
+  let body;
+  if (tab === "guides") body = guidesHTML();
+  else if (tab === "practice") body = practiceHTML();
+  else if (tab === "learn") body = libraryHTML("soft");
+  else body = quizLauncher("soft");
+  show(`<h1>${esc(trackName("soft"))}</h1>${trackTabs("soft", tab)}${body}`, "soft", PEN.soft);
+}
+
+function guidesHTML() {
+  const read = St.state().guides;
+  const [lead, ...rest] = LIB.guides || [];
+  if (!lead) return `<p class="empty">Guides arrive with the next content update.</p>`;
+  const row = (g) => `<li><a class="row pen-soft" href="#/guide/${enc(g.id)}"><div class="row-t"><span>${esc(g.title)}</span>${read[g.id] ? '<span class="small">Read</span>' : ""}</div><div class="row-d">${esc(g.blurb)}</div></a></li>`;
+  return `<a class="sheet pen-edge pen-soft lead-guide" href="#/guide/${enc(lead.id)}">
+      <span class="kicker">Start here${read[lead.id] ? ", read" : ""}</span>
+      <span class="lead-t">${esc(lead.title)}</span>
+      <span class="lead-d">${esc(lead.blurb)}</span>
+      <ol class="route">${lead.steps.map((st) => `<li>${esc(st.title)}</li>`).join("")}</ol>
+      <span class="btn pen">Read the guide</span>
+    </a>
+    <h2>More guides</h2>
+    <ul class="rows">${rest.map(row).join("")}</ul>
+    <p class="small" style="margin-top:12px">Every guide ends with a role-play: Claude plays the other person, then coaches you on the steps.</p>`;
+}
+
+function rolePlay(g) {
+  const steps = g.steps.map((st) => st.title).join("; ");
+  const p = `Let's role-play so I can practise "${g.title}". The scene: ${g.play} Stay in character and keep each reply short and realistic (one to three sentences), the way a real person talks, and don't make it too easy for me. After about ten exchanges, or as soon as I type "feedback", step out of the role and coach me against these steps: ${steps}. Tell me what I did well, the one change that would help most, and a stronger version of one of my lines. Start the scene now with your first line.`;
+  return "https://claude.ai/new?q=" + enc(p);
+}
+
+function guidePart(p) {
+  return `${p.goal ? `<p class="goal">${inline(p.goal)}</p>` : ""}
+    ${p.do ? `<div class="prose">${md(p.do)}</div>` : ""}
+    ${p.say ? `<div class="say"><div class="say-h">Try saying</div>${md(p.say)}</div>` : ""}
+    ${p.avoid ? `<p class="avoid"><b>Avoid:</b> ${inline(p.avoid)}</p>` : ""}
+    ${p.why ? `<p class="why"><b>Why it works:</b> ${inline(p.why)}</p>` : ""}`;
+}
+
+function viewGuide(id) {
+  const g = (LIB.guides || []).find((x) => x.id === id);
+  if (!g) return show(`<p class="empty">That guide isn't in the library any more. <a href="#/soft/guides">See all guides</a></p>`, "soft", PEN.soft);
+  const read = !!St.state().guides[id];
+  const done = new Set(St.state().practice.log[dayKey()] || []);
+  const reps = (LIB.practice?.items || []).filter((p) => p.guide === id);
+  const rel = relChips(g.rel);
+  show(`<p class="small mt0"><a href="#/soft/guides">All guides</a></p>
+    <article class="sheet pen-edge pen-soft guide">
+      <div class="kicker">Guide${g.time ? `, ${esc(g.time)}` : ""}</div>
+      <h1>${esc(g.title)}</h1>
+      <p class="sub">${esc(g.blurb)}</p>
+      <p class="small"><b>Use it for:</b> ${esc(g.for)}</p>
+      <ol class="steps">${g.steps.map((st) => `<li><h3>${esc(st.title)}</h3>${guidePart(st)}</li>`).join("")}</ol>
+      ${g.kits.map((k) => `<aside class="kit"><h3>${esc(k.title)}</h3>${guidePart(k)}</aside>`).join("")}
+      <h2>Practise it</h2>
+      <p class="small">Claude plays the other person. Type "feedback" at any point to be coached on these steps.</p>
+      <div class="btnrow"><a class="btn pen" href="${rolePlay(g)}" target="_blank" rel="noopener">Role-play it with Claude</a>
+        <button class="btn ghost pen" data-act="guide-read" data-guide="${esc(id)}" ${read ? "disabled" : ""}>${read ? "Read" : "Mark as read, +15 XP"}</button></div>
+      ${reps.length ? `<h3>Real-world reps</h3><ul class="reps">${reps.map((p) => repHTML(p, { done: done.has(p.id), inGuide: true })).join("")}</ul>` : ""}
+      ${rel ? `<h3>The tips behind it</h3><div class="chips">${rel}</div>` : ""}
+    </article>`, "soft", PEN.soft);
+}
+
+/** Candidate practices for a slot: 0 = conversation at your rung, 1 = listening or speaking, 2 = presence, mindset or relationships. */
+function practicePool(slot, day, all = false) {
+  const P = LIB.practice;
+  if (!P) return [];
+  const level = St.state().practice.level;
+  const cap = level <= 2 ? 1 : level <= 4 ? 2 : 3;
+  const areas = all ? SLOT_AREAS[slot] : [SLOT_AREAS[slot][dayNum(day) % SLOT_AREAS[slot].length]];
+  const items = P.items.filter((i) => areas.includes(i.area) && (slot === 0 ? i.lvl === level : i.lvl <= cap));
+  return shuffle(items, rngFrom(`practice-${day}-${slot}-${level}`));
+}
+
+/** Today's three practices. Chosen once per day, then kept until you swap one. */
+function practiceToday(day = dayKey()) {
+  if (!LIB.practice) return [];
+  let ids = St.state().practice.picks[day];
+  if (!ids || ids.length !== 3 || !ids.every((id) => PRACTICE.has(id))) {
+    ids = [0, 1, 2].map((slot) => practicePool(slot, day)[0]?.id).filter(Boolean);
+    St.setPracticePicks(day, ids);
+  }
+  return ids.map((id) => PRACTICE.get(id));
+}
+
+function swapPractice(slot) {
+  const day = dayKey();
+  const ids = practiceToday(day).map((p) => p.id);
+  const pool = practicePool(slot, day, true).filter((p) => p.id === ids[slot] || !ids.includes(p.id));
+  const next = pool[(pool.findIndex((p) => p.id === ids[slot]) + 1) % pool.length];
+  if (!next || next.id === ids[slot]) return toast("Nothing else to swap in at this level yet");
+  ids[slot] = next.id;
+  St.setPracticePicks(day, ids);
+  render();
+}
+
+function climb(dir) {
+  const P = St.state().practice;
+  const lad = LIB.practice.ladder;
+  const to = P.level + dir;
+  if (to < 1 || to > lad.length) return;
+  St.setLadder(to);
+  const day = dayKey();
+  const ids = (P.picks[day] || []).slice();
+  if (ids.length && !(P.log[day] || []).includes(ids[0])) {
+    const first = practicePool(0, day)[0];
+    if (first) { ids[0] = first.id; St.setPracticePicks(day, ids); }
+  }
+  toast(dir > 0 ? `Rung ${to}: ${lad[to - 1].name}` : `Back to rung ${to}. Climb again when it feels easy.`);
+  render();
+}
+
+function repHTML(p, { slot = -1, done = false, inGuide = false } = {}) {
+  const guide = !inGuide && p.guide ? (LIB.guides || []).find((g) => g.id === p.guide) : null;
+  const links = `${guide ? `<a class="chip pen-soft" href="#/guide/${enc(guide.id)}">Guide: ${esc(guide.title)}</a>` : ""}${relChips(p.rel)}`;
+  return `<li class="rep${done ? " done" : ""}">
+    <div class="spread"><span class="kicker">${esc(areaName(p.area))}${p.area === "conversation" ? `, rung ${p.lvl}` : ""}</span><span class="small">${esc(p.time || "")}</span></div>
+    <h3>${esc(p.title)}</h3>
+    <div class="prose">${md(p.do)}</div>
+    ${p.tip ? `<p class="tip"><b>Try:</b> ${inline(p.tip)}</p>` : ""}
+    ${p.why || links ? `<details><summary>Why it works</summary>${p.why ? `<p class="why">${inline(p.why)}</p>` : ""}${links ? `<div class="chips">${links}</div>` : ""}</details>` : ""}
+    <div class="btnrow">
+      ${p.kind === "speak" ? `<a class="btn ghost pen sm" href="#/speak">Get a topic and a timer</a>` : ""}
+      <button class="btn ${done ? "ghost" : "pen"} sm" data-act="practice-done" data-id="${esc(p.id)}" ${done ? "disabled" : ""}>${done ? "Done today" : "Done it, +10 XP"}</button>
+      ${slot >= 0 && !done ? `<button class="btn ghost sm" data-act="practice-swap" data-slot="${slot}">Swap for another</button>` : ""}
+    </div>
+  </li>`;
+}
+
+function practiceHTML() {
+  if (!LIB.practice) return `<p class="empty">Daily practice arrives with the next content update.</p>`;
+  const P = St.state().practice;
+  const day = dayKey();
+  const picks = practiceToday(day);
+  const done = new Set(P.log[day] || []);
+  const lad = LIB.practice.ladder;
+  const rung = lad[P.level - 1];
+  const reps = P.reps[P.level] || 0;
+  const ready = reps >= REPS_TO_CLIMB && P.level < lad.length;
+  const cls = (n) => (n < P.level ? "got" : n === P.level ? "now" : "");
+  const week = Array.from({ length: 7 }, (_, i) => addDays(day, i - 6)).map((d) => {
+    const n = (P.log[d] || []).length;
+    const wd = new Date(`${d}T12:00:00`).toLocaleDateString("en-IN", { weekday: "short" });
+    return `<li class="${d === day ? "today" : ""}" aria-label="${wd}: ${n} rep${n === 1 ? "" : "s"}"><span class="dots" aria-hidden="true">${[0, 1, 2].map((k) => `<i class="${n > k ? "on" : ""}"></i>`).join("")}</span><span aria-hidden="true">${wd.slice(0, 2)}</span></li>`;
+  }).join("");
+  const past = Object.keys(P.notes).filter((d) => d !== day).sort().reverse().slice(0, 14);
+  return `<section class="sheet pen-edge pen-soft">
+      <div class="spread"><span class="kicker">Conversation ladder</span><span class="small">Rung ${P.level} of ${lad.length}</span></div>
+      <ol class="rungs" aria-hidden="true">${lad.map((r) => `<li class="${cls(r.lvl)}"></li>`).join("")}</ol>
+      <h3>${esc(rung.name)}</h3>
+      <p class="sub">${esc(rung.do)}</p>
+      <p class="small">${Math.min(reps, REPS_TO_CLIMB)} of ${REPS_TO_CLIMB} conversation reps at this rung.${ready ? " You're ready for the next one." : ""}</p>
+      <div class="btnrow">
+        ${P.level < lad.length ? `<button class="btn ${ready ? "pen" : "ghost pen"} sm" data-act="ladder-up">Move up a rung</button>` : ""}
+        ${P.level > 1 ? `<button class="btn ghost sm" data-act="ladder-down">Step down</button>` : ""}
+      </div>
+      <details class="bk"><summary>All ${lad.length} rungs</summary><ol class="ladder">${lad.map((r) => `<li class="${cls(r.lvl)}"><span>${r.lvl}. ${esc(r.name)}: ${esc(r.do)}</span></li>`).join("")}</ol></details>
+    </section>
+    <h2>Today's three</h2>
+    <p class="sub">Small real-world reps. Do them any time today, then tick them off.</p>
+    <ul class="reps">${picks.map((p, i) => repHTML(p, { slot: i, done: done.has(p.id) })).join("")}</ul>
+    <h2>This week</h2>
+    <ul class="week">${week}</ul>
+    <ul class="rows" style="margin-top:16px"><li><a class="row pen-soft" href="#/speak"><div class="row-t">Speak for 60 seconds</div><div class="row-d">A random topic and a timer, to practise answering on the spot.</div></a></li></ul>
+    <h2>Evening reflection</h2>
+    <label class="lab" for="reflect">What went well? What will you try tomorrow? What did you learn about someone?</label>
+    <textarea id="reflect" class="field" rows="4" data-reflect="${day}" placeholder="Three lines are enough. Saved on this device only, and included in exports.">${esc(P.notes[day] || "")}</textarea>
+    ${past.length ? `<details class="bk"><summary>Past reflections (${past.length})</summary>${past.map((d) => `<div class="refl"><div class="small">${esc(shortDate(d))}</div><div class="prose">${md(P.notes[d])}</div></div>`).join("")}</details>` : ""}`;
+}
+
+function practiceSection() {
+  if (!LIB.practice) return "";
+  const P = St.state().practice;
+  const picks = practiceToday();
+  const done = new Set(P.log[dayKey()] || []);
+  const n = picks.filter((p) => done.has(p.id)).length;
+  const lead = LIB.guides?.[0];
+  return `<h2>Soft-skills practice</h2>
+    <section class="sheet pen-edge pen-soft">
+      <div class="spread"><span class="kicker">Rung ${P.level}: ${esc(LIB.practice.ladder[P.level - 1].name)}</span><span class="small">${n} of ${picks.length} done today</span></div>
+      <ul class="mini-reps">${picks.map((p) => {
+        const d = done.has(p.id);
+        return `<li class="${d ? "done" : ""}"><a href="#/soft/practice">${esc(p.title)}</a><button class="btn ${d ? "ghost" : "ghost pen"} sm" data-act="practice-done" data-id="${esc(p.id)}" aria-label="Mark ${esc(p.title)} as done" ${d ? "disabled" : ""}>${d ? "Done" : "Done it"}</button></li>`;
+      }).join("")}</ul>
+      <p class="small" style="margin:8px 0 0"><a href="#/soft/practice">How to do each one</a>${lead ? `, or read <a href="#/guide/${enc(lead.id)}">${esc(lead.title.toLowerCase())}</a>` : ""}.</p>
+    </section>`;
+}
+
+function markPracticeDone(id) {
+  const p = PRACTICE.get(id);
+  if (!p) return;
+  const P = St.state().practice;
+  if (!St.practiceDone(p.id, p)) return toast("Already done today");
+  const reps = P.reps[P.level] || 0;
+  if (p.area === "conversation" && p.lvl === P.level && reps === REPS_TO_CLIMB && P.level < LIB.practice.ladder.length) {
+    toast(`That's ${REPS_TO_CLIMB} reps at this rung. Move up when you're ready.`, 3600);
+  }
+  render();
+}
+
+function viewSpeak() {
+  const prompts = LIB.practice?.prompts || [];
+  if (!prompts.length) return show(`<p class="empty">Speaking topics arrive with the next content update.</p>`, "soft", PEN.soft);
+  if (UI.speak < 0 || UI.speak >= prompts.length) UI.speak = Math.floor(Math.random() * prompts.length);
+  show(`<p class="small mt0"><a href="#/soft/practice">Daily practice</a></p>
+    <h1>Speak for 60 seconds</h1>
+    <section class="sheet pen-edge pen-soft speak">
+      <div class="kicker">Your topic</div>
+      <p class="topic">${esc(prompts[UI.speak])}</p>
+      <p class="small">Take five seconds. For an opinion, use PREP: point, reason, example, point. For a story or an update, use past, present, future.</p>
+      <div class="clock" id="speak-clock" role="timer" aria-live="off">1:00</div>
+      <div class="btnrow"><button class="btn pen" id="speak-go" data-act="speak-start">Start the timer</button><button class="btn ghost" data-act="speak-new">New topic</button></div>
+      <p class="small" id="speak-msg" aria-live="polite">Record yourself with your phone's voice recorder, then play it back once.</p>
+    </section>
+    <h2>When you play it back</h2>
+    <div class="prose"><ul>
+      <li>Was your first sentence your point?</li>
+      <li>Did you pause instead of saying "um"?</li>
+      <li>Did you give one specific example?</li>
+      <li>Did you finish cleanly, or trail off?</li>
+    </ul></div>`, "soft", PEN.soft);
+}
+
+function startSpeak() {
+  clearInterval(TICK);
+  const end = Date.now() + 60000;
+  const clock = document.getElementById("speak-clock");
+  const go = document.getElementById("speak-go");
+  if (!clock || !go) return;
+  go.textContent = "Stop";
+  go.dataset.act = "speak-stop";
+  clock.classList.remove("over");
+  document.getElementById("speak-msg").textContent = "Go. Start with your point.";
+  const tick = () => {
+    const left = Math.max(0, end - Date.now());
+    clock.textContent = mmss(Math.ceil(left / 1000));
+    if (left <= 0) stopSpeak(true);
+  };
+  tick();
+  TICK = setInterval(tick, 250);
+}
+
+function stopSpeak(full) {
+  clearInterval(TICK);
+  TICK = null;
+  const go = document.getElementById("speak-go");
+  const msg = document.getElementById("speak-msg");
+  if (!go || !msg) return;
+  go.textContent = "Go again";
+  go.dataset.act = "speak-start";
+  if (full) document.getElementById("speak-clock").classList.add("over");
+  const p = [...PRACTICE.values()].find((x) => x.kind === "speak");
+  const logged = p && (St.state().practice.log[dayKey()] || []).includes(p.id);
+  msg.innerHTML = `${full ? "Time. " : "Stopped. "}Play your recording back once and pick one thing to improve.${p && !logged ? ` <button class="btn pen sm" data-act="speak-log">Log it, +10 XP</button>` : ""}`;
+}
+
 function newCardsMixed(limit) {
   const queues = TRACKS.map((t) => St.newIds(NEW_ORDER[t]));
   const out = [];
@@ -855,7 +1133,7 @@ function viewStudy(src) {
       : S.flipped ? `<div class="answer">
           <div class="prose">${md(c.def)}</div>
           ${c.why ? `<h4>Why it matters</h4><div class="prose">${md(c.why)}</div>` : ""}
-          ${c.f ? `<h4>Formula</h4><div class="formula">${esc(c.f)}</div>` : ""}
+          ${c.f ? `<h4>${c.track === "soft" ? "The structure" : "Formula"}</h4><div class="formula">${esc(c.f)}</div>` : ""}
           ${c.ex ? `<h4>Example</h4><div class="prose">${md(c.ex)}</div>` : ""}
         </div>
         <div class="rate">
@@ -879,7 +1157,7 @@ function cardQuestion(c, rng) {
     const fpool = sameTrack.filter((x) => x.f && x.f !== c.f);
     if (fpool.length >= 3) {
       const opts = shuffle([c.f, ...sample(rng, fpool, 3).map((x) => x.f)], rng);
-      return { q: `Which formula belongs to **${shortTerm(c.term)}**?`, opts, ans: opts.indexOf(c.f), mono: true, exp: `${shortTerm(c.term)}: ${c.f}`, cardId: c.id, lvl: c.lvl, track: c.track };
+      return { q: `Which ${c.track === "soft" ? "structure" : "formula"} belongs to **${shortTerm(c.term)}**?`, opts, ans: opts.indexOf(c.f), mono: true, exp: `${shortTerm(c.term)}: ${c.f}`, cardId: c.id, lvl: c.lvl, track: c.track };
     }
   }
   if (roll < 0.62) {
@@ -926,10 +1204,11 @@ function buildDaily() {
   const qs = (t) => LIB.questions.filter((q) => q.track === t);
   const cards = (t, k) => sample(rng, learnIds(t).filter((id) => !id.startsWith("custom:") && !CARDS.get(id).inbox), k).map((id) => cardQuestion(CARDS.get(id), rng));
   const items = [
-    ...cards("ai", 2), scenarioItem(pick(rng, qs("ai")), rng),
+    ...cards("ai", 1), scenarioItem(pick(rng, qs("ai")), rng),
     ...cards("consult", 1), drillAsItem(drillItem("math", rng), "consult"),
     ...cards("pm", 1), scenarioItem(pick(rng, qs("pm")), rng),
     ...cards("data", 1), scenarioItem(pick(rng, qs("data")), rng), drillAsItem(drillItem("data", rng), "data"),
+    ...(qs("soft").length ? [scenarioItem(pick(rng, qs("soft")), rng)] : cards("ai", 1)),
   ];
   return shuffle(items, rng);
 }
@@ -1194,6 +1473,9 @@ function viewMe() {
       <div class="stat"><div class="v">${Object.keys(s.cases).length}</div><div class="k">cases done of ${LIB.cases.length}</div></div>
       <div class="stat"><div class="v">${s.guessHits || 0}</div><div class="k">guesstimates within 2×</div></div>
       <div class="stat"><div class="v">${s.streak.freezes}</div><div class="k">streak freezes (earn one per 7 days)</div></div>
+      <div class="stat pen-soft"><div class="v">${Object.values(s.practice.log).filter((l) => l.length).length}</div><div class="k">days of soft-skills practice</div></div>
+      <div class="stat pen-soft"><div class="v">${s.practice.level}/${LIB.practice?.ladder?.length || 6}</div><div class="k">conversation ladder rung</div></div>
+      <div class="stat pen-soft"><div class="v">${Object.keys(s.guides).length}/${(LIB.guides || []).length}</div><div class="k">guides read</div></div>
     </div>
     <h2>Last 30 days</h2><section class="sheet hero">${runChart(30)}</section>
     <h2>Mastery</h2><div class="bars">${bars}</div>
@@ -1216,7 +1498,7 @@ function viewMe() {
     </details>
     <div class="btnrow"><button class="btn ghost" data-act="reset" style="color:var(--red)">Reset all progress</button></div>
     <h2>About</h2>
-    <p class="sub">${LIB.cards.length} cards, ${LIB.cases.length} cases, ${LIB.guesses.length} classic guesstimates, ${LIB.questions.length} interview scenarios, plus unlimited generated drills. News, buzz radar and drops refresh four times a day (about 06:40, 12:40, 18:40 and 22:40 IST).${FEED?.updated ? ` Last refresh: ${new Date(FEED.updated).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.` : ""}</p>
+    <p class="sub">${LIB.cards.length} cards, ${LIB.cases.length} cases, ${LIB.guesses.length} classic guesstimates, ${LIB.questions.length} scenario questions, ${(LIB.guides || []).length} soft-skills guides and ${PRACTICE.size} daily practices, plus unlimited generated drills. News, buzz radar and drops refresh four times a day (about 06:40, 12:40, 18:40 and 22:40 IST).${FEED?.updated ? ` Last refresh: ${new Date(FEED.updated).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.` : ""}</p>
     <p class="sub">Add or edit content in the <a href="${REPO}/tree/main/content" target="_blank" rel="noopener">content folder on GitHub</a>; the next refresh publishes it.</p>`, "me", "pen-ink");
 }
 
@@ -1229,6 +1511,28 @@ function onClick(e) {
   const act = el.dataset.act;
   const S = SESSION;
   switch (act) {
+    case "practice-done": markPracticeDone(el.dataset.id); break;
+    case "practice-swap": swapPractice(Number(el.dataset.slot)); break;
+    case "ladder-up": climb(1); break;
+    case "ladder-down": climb(-1); break;
+    case "guide-read":
+      if (St.markGuide(el.dataset.guide)) toast("Guide read. Now try the role-play.");
+      render();
+      break;
+    case "speak-start": startSpeak(); break;
+    case "speak-stop": stopSpeak(false); break;
+    case "speak-new": {
+      const n = LIB.practice?.prompts?.length || 1;
+      UI.speak = n > 1 ? (UI.speak + 1 + Math.floor(Math.random() * (n - 1))) % n : 0;
+      render();
+      break;
+    }
+    case "speak-log": {
+      const p = [...PRACTICE.values()].find((x) => x.kind === "speak");
+      if (p && St.practiceDone(p.id, p)) toast("Logged. +10 XP");
+      el.remove();
+      break;
+    }
     case "flip": if (S?.kind === "study") { S.flipped = true; render(); } break;
     case "rate": {
       if (el.dataset.card) {
@@ -1353,6 +1657,8 @@ function onInput(e) {
     if (box) box.innerHTML = libraryList(t.dataset.search);
   } else if (t.dataset.cardnote) {
     St.setNote(t.dataset.cardnote, t.value);
+  } else if (t.dataset.reflect) {
+    if (St.setReflection(t.dataset.reflect, t.value)) toast("Reflection saved. +5 XP");
   } else if (t.dataset.note !== undefined && SESSION?.kind === "case") {
     SESSION.notes[t.dataset.note] = t.value;
   } else if (t.dataset.guessInput !== undefined && SESSION?.kind === "guess") {

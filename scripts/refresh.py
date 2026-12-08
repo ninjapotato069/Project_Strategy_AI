@@ -440,7 +440,7 @@ def make_drop(lib: dict, state: dict, hot: list[dict], now: float, now_ist: dt.d
     recent = state.setdefault("recent", {})
     # interview questions and dropped words don't rotate; dropped words get their own slot below
     order = {t: round_robin([c for c in lib["cards"] if c["track"] == t and c.get("kind") != "qa" and not c.get("inbox")])
-             for t in ("ai", "consult", "pm", "data")}
+             for t in ("ai", "consult", "pm", "data", "soft")}
     why: dict[str, str] = {}
     featured = state.setdefault("featured_words", {})
     words = [c["id"] for c in lib["cards"] if c.get("inbox") and c["id"] not in featured][:4]
@@ -462,7 +462,8 @@ def make_drop(lib: dict, state: dict, hot: list[dict], now: float, now_ist: dt.d
     consult, ptr["consult"] = rotate(order["consult"], ptr.get("consult", 0), 2, recent, now, skip)
     pm, ptr["pm"] = rotate(order["pm"], ptr.get("pm", 0), 1, recent, now, skip)
     data, ptr["data"] = rotate(order["data"], ptr.get("data", 0), 2, recent, now, skip)
-    cards = words + trending + ai_more + consult + pm + data
+    soft, ptr["soft"] = rotate(order["soft"], ptr.get("soft", 0), 1, recent, now, skip)
+    cards = words + trending + ai_more + consult + pm + data + soft
     for cid in cards:
         recent[cid] = now
     for cid in [k for k, v in recent.items() if now - v > 30 * 86400]:

@@ -1,6 +1,6 @@
 # Project Strategy AI
 
-A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, **PM, Lean and Six Sigma**, and **data and business analysis** interviews. It installs on your phone's home screen, works offline, and refreshes four times a day.
+A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, **PM, Lean and Six Sigma**, and **data and business analysis** interviews, plus a **soft skills** coach with daily practice. It installs on your phone's home screen, works offline, and refreshes four times a day.
 
 **Open the app:** https://ninjapotato069.github.io/Project_Strategy_AI/
 **Android app:** [ProjectStrategyAI.apk](https://ninjapotato069.github.io/Project_Strategy_AI/apk/ProjectStrategyAI.apk) (also on the **Me** tab)
@@ -19,13 +19,24 @@ A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, *
 | Consulting | 14 full cases with worked numbers, 13 classic guesstimates, and 118 toolkit cards: case playbook, firm formats (McKinsey Solve, BCG Casey, Big 4), frameworks, finance and case maths, India and world fingertip numbers, operations and supply chain, energy |
 | PM, Lean & Six Sigma | 191 cards: Lean, DMAIC and tools, Six Sigma statistics, PMP (EVM, CPM, risk, contracts), Scrum, Kanban, SAFe and DevOps, Jira and JQL, programme, portfolio and change management |
 | Data & Business Analysis | 158 concepts in 12 categories: SQL, data modelling and warehousing, BI (Power BI, DAX, Tableau), Python, data platforms, statistics and A/B testing, metrics and KPIs, insurance and financial services, BA practice (BRDs, user stories, UAT), CX and MarTech platforms, governance and quality, GenAI for analytics. Plus 48 interview questions in 7 categories, each with what it tests, a model answer, a likely follow-up, and a prompt for your own example (your notes stay on your device) |
+| Soft Skills | 107 tips in 9 categories: conversation, beating the freeze, listening, speaking and storytelling, workplace communication, feedback and hard conversations, influence and networking, emotional intelligence, presence. Research claims name their study |
 
-Plus 80 interview-style scenario questions, and practice that never runs out:
+Plus 109 scenario questions, and practice that never runs out:
 
 - **Case maths sprints:** 13 generators (percentages, CAGR, breakeven, payback, perpetuity, elasticity, unit conversions)
 - **PM and Six Sigma formula sprints:** 16 generators (EVM, PERT, critical path, takt, Little's Law, OEE, DPMO, Cpk, RTY, FMEA, EMV, velocity)
 - **Analytics maths sprints:** 14 generators (funnels, A/B significance, sample size, confidence intervals, z-scores, NPS, DAU/MAU, CLV, persistency, APE)
 - **Improvised guesstimates:** 15 templates (cities, markets, operations, AI infrastructure) with randomised assumptions and a worked driver tree
+- **Speak for 60 seconds:** 40 impromptu topics with a timer, for answering on the spot without freezing
+
+## Soft skills
+
+- **Guides:** seven step-by-step plays with lines to try: talk to anyone without freezing, work the room at an event, speak up in meetings, answer on the spot, have a hard conversation, talk to senior people, and introduce yourself. Each ends with a role-play in which Claude plays the other person, then coaches you on the steps.
+- **Daily practice:** three small real-world reps a day (one conversation rep at your rung, one listening or speaking rep, and one on presence, mindset or relationships), picked from 51. Swap any you can't do today.
+- **Conversation ladder:** six rungs from greeting people you see every day to starting conversations at events and following up. After five conversation reps at a rung, move up; step down any time.
+- **Evening reflection:** three lines a day, saved on your device.
+
+Guides live in `content/guides.md` and practices in `content/practice.md`.
 
 ## How it refreshes (four times a day)
 
@@ -34,7 +45,7 @@ A GitHub Action runs at about 06:40, 12:40, 18:40 and 22:40 IST. It:
 1. Rebuilds the library from `content/*.md`, after turning any words you dropped into cards (see below).
 2. Pulls AI headlines from Hacker News, Hugging Face daily papers, and lab and media feeds.
 3. Matches headlines against the glossary to build the **buzz radar**: concepts in the news, models, companies, and new terms to look up.
-4. Publishes a new **drop**: 8 cards (trending concepts plus a rotation across all four tracks), led by up to 4 of your new words, plus one case and one guesstimate.
+4. Publishes a new **drop**: 9 cards (trending concepts plus a rotation across all five tracks), led by up to 4 of your new words, plus one case and one guesstimate.
 5. Commits `data/` and deploys to GitHub Pages.
 
 **One-time setup:** in the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**. Deploys start with the next run.
@@ -66,7 +77,7 @@ Download the APK on your phone, open it from your downloads, and allow installs 
 
 ## Gamification
 
-XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), a daily challenge, four drops a day, and 24 badges.
+XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), a daily challenge, four drops a day, a conversation ladder, and 29 badges.
 
 ## Add or edit content
 

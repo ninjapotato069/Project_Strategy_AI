@@ -12,13 +12,17 @@ Card keys:      aka, lvl, def, why, ex, f, rel, buzz, src, code
                 kind: qa marks an interview question (title = question) with
                 test (what's tested), def (how to answer), ex (model answer),
                 code, fu (follow-ups), story (make it yours)
-Inbox keys:     card keys plus track (ai|consult|pm|data) and added (date);
+Inbox keys:     card keys plus track (ai|consult|pm|data|soft) and added (date);
                 content/inbox.md holds words dropped in the app (scripts/inbox.py).
                 Problems in inbox.md are warnings, never build failures.
 Case keys:      type, firm, lvl, time, prompt, clarify, structure, data,
                 analysis, reco, tests, traps, fingertips
 Guess keys:     lvl, type, answer, ans, approach, check, tips
 Question keys:  cat, lvl, q, ok, no (repeatable), exp     ('# ' = track id)
+Guide keys:     guides.md: '# ' = guide; '## About' has for, blurb, time, lvl, play, rel;
+                other '## ' entries are steps (goal, do, say, avoid, why) or, with kind: kit, side boxes
+Practice keys:  practice.md: '# Ladder' rungs (lvl, do); '# Speaking prompts' (titles only);
+                other '# ' = area, entries have lvl, time, do, tip, why, guide, rel, kind (speak)
 
 Run:  python3 scripts/build_content.py          (exit 1 on errors)
 """
@@ -40,6 +44,7 @@ TRACKS = {
     "consult": {"name": "Consulting", "files": ["consulting.md"]},
     "pm": {"name": "PM, Lean & Six Sigma", "files": ["pm.md"]},
     "data": {"name": "Data & Business Analysis", "files": ["data.md", "interview.md"]},
+    "soft": {"name": "Soft Skills", "files": ["soft.md"]},
 }
 CARD_KEYS = {"aka", "lvl", "def", "why", "ex", "f", "rel", "buzz", "src", "code", "kind", "test", "fu", "story"}
 INBOX_KEYS = CARD_KEYS | {"track", "added"}
@@ -49,6 +54,11 @@ CASE_KEYS = {"type", "firm", "lvl", "time", "prompt", "clarify", "structure", "d
              "analysis", "reco", "tests", "traps", "fingertips"}
 GUESS_KEYS = {"lvl", "type", "answer", "ans", "approach", "check", "tips"}
 Q_KEYS = {"cat", "lvl", "q", "ok", "no", "exp"}
+GUIDE_KEYS = {"for", "blurb", "time", "lvl", "play", "rel", "goal", "do", "say", "avoid", "why", "kind"}
+PRACTICE_KEYS = {"lvl", "time", "do", "tip", "why", "guide", "rel", "kind"}
+AREAS = {"conversation": "Conversation", "listening": "Listening", "speaking": "Speaking",
+         "presence": "Presence", "mindset": "Mindset", "relationships": "Relationships"}
+RUNGS = 6
 LIST_KEYS = {"no"}
 
 KEY_RE = re.compile(r"^([a-z]+):\s?(.*)$")
@@ -220,6 +230,25 @@ def build_inbox(cards: list[dict], tracks_meta: dict) -> None:
             tracks_meta[tid]["cats"].append(card["cat"])
 
 
+def name_index(cards: list[dict]) -> dict[str, str]:
+    index: dict[str, str] = {}
+    for c in cards:
+        for name in [c["term"], *c["aka"]]:
+            index.setdefault(name.lower(), c["id"])
+    return index
+
+
+def resolve_rel(names: list[str], index: dict[str, str], owner: str) -> list[dict]:
+    out = []
+    for r in names:
+        rid = index.get(r.lower())
+        if not rid:
+            warnings.append(f"{owner}: related term not found -> '{r}'")
+        if rid != owner:
+            out.append({"t": r, "id": rid} if rid else {"t": r})
+    return out
+
+
 def build_cards() -> tuple[list[dict], dict]:
     cards: list[dict] = []
     tracks_meta = {}
@@ -235,22 +264,11 @@ def build_cards() -> tuple[list[dict], dict]:
         tracks_meta[tid] = {"name": meta["name"], "cats": cats}
     build_inbox(cards, tracks_meta)
 
-    # resolve 'rel' terms to ids (same track first, then any track)
-    index: dict[str, str] = {}
+    # resolve 'rel' terms to ids
+    index = name_index(cards)
     for c in cards:
-        for name in [c["term"], *c["aka"]]:
-            index.setdefault(name.lower(), c["id"])
-    for c in cards:
-        if "rel" not in c:
-            continue
-        resolved = []
-        for r in c["rel"]:
-            rid = index.get(r.lower())
-            if not rid:
-                warnings.append(f"{c['id']}: related term not found -> '{r}'")
-            if rid != c["id"]:
-                resolved.append({"t": r, "id": rid} if rid else {"t": r})
-        c["rel"] = resolved
+        if "rel" in c:
+            c["rel"] = resolve_rel(c["rel"], index, c["id"])
     seen = set()
     for c in cards:
         if c["id"] in seen:
@@ -328,11 +346,105 @@ def build_questions(track_ids: set[str]) -> list[dict]:
     return out
 
 
+def build_guides(index: dict[str, str]) -> list[dict]:
+    path = CONTENT / "guides.md"
+    guides: dict[str, dict] = {}
+    for e in parse_file(path, GUIDE_KEYS):
+        f, where = e["fields"], f"{path.name}:{e['line']} '{e['title']}'"
+        if not e["cat"]:
+            errors.append(f"{where}: entry before any '# Guide title' line")
+            continue
+        gid = slug(e["cat"])
+        g = guides.setdefault(gid, {"id": gid, "title": e["cat"], "steps": [], "kits": []})
+        if e["title"].lower() == "about":
+            for k in ("for", "blurb", "play"):
+                if not f.get(k):
+                    errors.append(f"{where}: About needs {k}")
+            g.update({k: f[k] for k in ("for", "blurb", "time", "play") if f.get(k)})
+            g["lvl"] = lvl_of(f, where)
+            if f.get("rel"):
+                g["rel"] = resolve_rel([r.strip() for r in f["rel"].split(";") if r.strip()], index, f"guide:{gid}")
+            continue
+        kind = f.get("kind", "").strip()
+        if kind not in ("", "kit"):
+            errors.append(f"{where}: kind must be 'kit'")
+        if not (f.get("do") or f.get("say")):
+            errors.append(f"{where}: needs do or say")
+        part = {"title": e["title"], **{k: f[k] for k in ("goal", "do", "say", "avoid", "why") if f.get(k)}}
+        (g["kits"] if kind == "kit" else g["steps"]).append(part)
+    for g in guides.values():
+        if "blurb" not in g:
+            errors.append(f"{path.name}: guide '{g['title']}' has no '## About'")
+        if len(g["steps"]) < 3:
+            errors.append(f"{path.name}: guide '{g['title']}' needs at least three steps")
+    return list(guides.values())
+
+
+def build_practice(index: dict[str, str], guides: list[dict]) -> dict:
+    path = CONTENT / "practice.md"
+    by_title = {g["title"].lower(): g["id"] for g in guides}
+    ladder, items, prompts, seen = [], [], [], set()
+    for e in parse_file(path, PRACTICE_KEYS):
+        f, where, cat = e["fields"], f"{path.name}:{e['line']} '{e['title']}'", e["cat"].strip().lower()
+        if cat == "speaking prompts":
+            prompts.append(e["title"])
+            continue
+        try:
+            lvl = int(f.get("lvl", "1"))
+        except ValueError:
+            lvl = 0
+        if cat == "ladder":
+            if lvl != len(ladder) + 1 or not f.get("do"):
+                errors.append(f"{where}: ladder rungs need do and lvl 1..{RUNGS} in order")
+            ladder.append({"lvl": lvl, "name": e["title"], "do": f.get("do", "")})
+            continue
+        if cat not in AREAS:
+            errors.append(f"{where}: '# {e['cat']}' must be Ladder, Speaking prompts or one of {sorted(AREAS.values())}")
+            continue
+        top = RUNGS if cat == "conversation" else 3
+        if not 1 <= lvl <= top:
+            errors.append(f"{where}: lvl must be 1..{top}")
+        if not f.get("do"):
+            errors.append(f"{where}: missing do")
+        pid = "p:" + slug(e["title"])
+        if pid in seen:
+            errors.append(f"{where}: duplicate practice title")
+        seen.add(pid)
+        item = {"id": pid, "area": cat, "title": e["title"], "lvl": lvl,
+                **{k: f[k] for k in ("time", "do", "tip", "why") if f.get(k)}}
+        if f.get("kind"):
+            if f["kind"].strip() != "speak":
+                errors.append(f"{where}: kind must be 'speak'")
+            item["kind"] = f["kind"].strip()
+        if f.get("guide"):
+            gid = by_title.get(f["guide"].strip().lower())
+            if not gid:
+                errors.append(f"{where}: guide '{f['guide']}' not found in guides.md")
+            item["guide"] = gid
+        if f.get("rel"):
+            item["rel"] = resolve_rel([r.strip() for r in f["rel"].split(";") if r.strip()], index, pid)
+        items.append(item)
+    if len(ladder) != RUNGS:
+        errors.append(f"{path.name}: the ladder needs {RUNGS} rungs, found {len(ladder)}")
+    for rung in range(1, RUNGS + 1):
+        if not any(i["area"] == "conversation" and i["lvl"] == rung for i in items):
+            errors.append(f"{path.name}: no conversation practice for ladder rung {rung}")
+    for area in AREAS:
+        if area != "conversation" and not any(i["area"] == area and i["lvl"] == 1 for i in items):
+            errors.append(f"{path.name}: area {AREAS[area]} needs at least one lvl 1 practice")
+    if len(prompts) < 10:
+        errors.append(f"{path.name}: add at least 10 speaking prompts")
+    return {"ladder": ladder, "areas": AREAS, "items": items, "prompts": prompts}
+
+
 def main() -> int:
     cards, tracks = build_cards()
     cases = build_cases()
     guesses = build_guesses()
     questions = build_questions(set(TRACKS))
+    index = name_index(cards)
+    guides = build_guides(index)
+    practice = build_practice(index, guides)
     for w in warnings:
         print("warn:", w)
     if errors:
@@ -348,12 +460,15 @@ def main() -> int:
         "cases": cases,
         "guesses": guesses,
         "questions": questions,
+        "guides": guides,
+        "practice": practice,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(lib, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     per = ", ".join(f"{t}={m['count']}" for t, m in tracks.items())
     print(f"library.json: {len(cards)} cards ({per}), {len(cases)} cases, "
-          f"{len(guesses)} guesstimates, {len(questions)} questions, {len(warnings)} warning(s)")
+          f"{len(guesses)} guesstimates, {len(questions)} questions, {len(guides)} guides, "
+          f"{len(practice['items'])} practices, {len(warnings)} warning(s)")
     return 0
 
 

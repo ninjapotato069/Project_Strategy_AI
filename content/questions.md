@@ -1,4 +1,4 @@
-<!-- Scenario questions. '# ' must be a track id: ai, consult, pm, data. 'ok' = correct answer, 'no' = wrong answers. -->
+<!-- Scenario questions. '# ' must be a track id: ai, consult, pm, data, soft. 'ok' = correct answer, 'no' = wrong answers. -->
 
 # ai
 
@@ -807,3 +807,295 @@ no: 15 days from the date of issue
 no: 7 days from the first premium payment
 no: 60 days from receiving the policy document
 exp: The 2024 regulations set 30 days for life and health policies, whatever the channel.
+
+# soft
+
+## Q
+cat: Conversation Toolkit
+lvl: 1
+q: At a conference coffee break, you're standing next to someone you don't know. Which opener is most likely to start an easy conversation?
+ok: "These queues are long. Which session are you heading to next?"
+no: "Hi, I'm a manager in analytics with eight years' experience."
+no: "So, what's your view on the economy?"
+no: Wait quietly until they speak first
+exp: An observation about the shared situation plus a question is easy to answer and low-pressure. Leading with your CV or a heavy topic puts the other person on the spot.
+
+## Q
+cat: Conversation Toolkit
+lvl: 1
+q: Someone tells you, "I just got back from a trek in Ladakh." Which reply keeps the conversation going best?
+ok: "Wow. What was the hardest part of the trek?"
+no: "Nice. I went to Goa last month."
+no: "Cool."
+no: "Ladakh is overrated. Have you tried Spiti?"
+exp: A follow-up on their story (a support response) invites them to keep talking. Switching to your own trip, a one-word reply or a judgement ends their thread.
+
+## Q
+cat: Conversation Toolkit
+lvl: 2
+q: You've asked a new colleague five questions in a row, and their answers are getting shorter. What should you do?
+ok: Share something about yourself on the same topic, then ask one open question
+no: Ask a sixth question on a completely new topic
+no: End the conversation straight away
+no: Talk about yourself for the next few minutes
+exp: Interview mode tires people. A small reveal (the R in Anchor, Reveal, Encourage) balances the exchange and invites them to open up; a long monologue swings too far the other way.
+
+## Q
+cat: Conversation Toolkit
+lvl: 2
+q: At a meetup, you want to join three people who are mid-conversation. What's the best approach?
+ok: Stand at an open gap in the group, listen, and add to their topic at a natural pause before introducing yourself
+no: Walk up, introduce yourself and say what you do
+no: Wait until the group breaks up
+no: Join a pair standing close together and facing each other instead
+exp: A gap in a group's circle signals that newcomers are welcome, and adding to the current topic first feels natural. Interrupting with your introduction, or joining a closed pair, feels intrusive.
+
+## Q
+cat: Conversation Toolkit
+lvl: 1
+q: You've been talking to one person at an event for ten minutes and want to meet others. What's the best way to leave?
+ok: "I'm going to meet a few more people before the talk. Great hearing about your startup. Can I connect with you on LinkedIn?"
+no: Wait for an awkward silence, then walk off
+no: Say you need the bathroom and don't come back
+no: Keep talking until they leave first
+exp: A signal, a specific appreciation and a next step make an exit warm. Conversations often run longer than either person wants (Mastroianni and colleagues, 2021).
+
+## Q
+cat: Beating the Freeze
+lvl: 1
+q: After talking to someone new, you're sure you came across badly. What does research on the liking gap suggest?
+ok: They probably liked you more than you think
+no: Your own assessment is usually accurate
+no: First impressions can't change, so avoid strangers next time
+no: They'll have forgotten you completely
+exp: Boothby and colleagues (2018) found that people consistently underestimate how much new conversation partners like them.
+
+## Q
+cat: Beating the Freeze
+lvl: 1
+q: Your heart is pounding outside an interview room. Which self-talk is most likely to help your performance?
+ok: "I'm excited."
+no: "Calm down."
+no: "Don't mess this up."
+no: "It doesn't matter anyway."
+exp: In Alison Wood Brooks's 2014 experiments, reappraising anxiety as excitement beat trying to calm down. Both are high-energy states, so excitement is an easier switch to make.
+
+## Q
+cat: Beating the Freeze
+lvl: 2
+q: Mid-conversation, your mind goes completely blank. What's the best move?
+ok: Go back to something they said earlier: "You mentioned your new role. How's it going?"
+no: Apologise several times for being bad at small talk
+no: Check your phone until you think of something
+no: Say nothing and hope they fill the silence
+exp: A callback to an earlier thread is the quickest recovery and shows you were listening. A brief "Sorry, I lost my train of thought" also works; repeated apologies and phone-checking signal discomfort.
+
+## Q
+cat: Beating the Freeze
+lvl: 2
+q: Which of these is a safety behaviour that keeps social anxiety going?
+ok: Rehearsing your next sentence in your head while the other person is talking
+no: Preparing three topics before an event
+no: Taking two slow breaths before you walk in
+no: Setting a goal to meet two new people
+exp: Rehearsing during a conversation turns your attention inward and stops you listening (Clark and Wells). Preparing topics beforehand helps; scripting live doesn't.
+
+## Q
+cat: Beating the Freeze
+lvl: 1
+q: You stumble over a word while presenting. How many people are likely to remember it?
+ok: Far fewer than you think: people notice our slips much less than we assume
+no: Almost everyone, because mistakes stand out
+no: Only the most senior person in the room
+no: Everyone, but they'll be sympathetic
+exp: That's the spotlight effect. In Gilovich's T-shirt study, wearers guessed that about half the room had noticed; about a quarter had.
+
+## Q
+cat: Listening
+lvl: 1
+q: A colleague says, "I've been stuck on this migration for two weeks." Which reply is a support response?
+ok: "Two weeks? What's been the main blocker?"
+no: "I had a migration like that last year. It took me a month."
+no: "You should have asked for help earlier."
+no: "Migrations are always painful."
+exp: A support response keeps the focus on their experience and invites more. A shift response turns it to you, while advice and generalisations shut it down.
+
+## Q
+cat: Listening
+lvl: 2
+q: An upset customer has explained their problem at length. What should you say first?
+ok: "It sounds like you've been passed between three teams with no answer. Let me take this on."
+no: "Our policy states the timeline clearly in clause 4."
+no: "Please calm down so I can help you."
+no: "That's not my department."
+exp: Naming the emotion and the situation shows you've heard them, which lowers the temperature. Explanations come too early, and "calm down" escalates things.
+
+## Q
+cat: Listening
+lvl: 2
+q: In a one-to-one, your team member gives a short answer and stops. What's the most effective next move?
+ok: Pause for a few seconds and let the silence invite more
+no: Move straight on to your next agenda item
+no: Answer the question for them
+no: Ask a different question on a new topic
+exp: A comfortable silence often draws out the real issue. Filling it too quickly cuts off whatever they were about to add.
+
+## Q
+cat: Speaking & Storytelling
+lvl: 1
+q: Your manager suddenly asks, "Should we switch vendors?" Which structure helps most for an opinion on the spot?
+ok: PREP: point, reason, example, point
+no: Background first, then options, then a conclusion at the end
+no: List every consideration you can think of
+no: Past, present, future
+exp: PREP puts your answer first and backs it with a reason and an example. Past, present, future suits updates better than opinions.
+
+## Q
+cat: Speaking & Storytelling
+lvl: 1
+q: You say "um" constantly when you present. What's the most effective fix?
+ok: Record yourself, count the fillers, and practise replacing them with short pauses
+no: Speak faster so there's no room for fillers
+no: Memorise your talk word for word
+no: Try hard not to say "um" during the real talk
+exp: Willpower in the moment rarely works. Recording yourself and practising pauses builds the habit, while memorising makes you more likely to freeze.
+
+## Q
+cat: Speaking & Storytelling
+lvl: 2
+q: Which opening line is the strongest hook for a talk on reducing complaints?
+ok: "One letter template caused 40% of our complaints last quarter."
+no: "Today I'll be presenting our complaint analysis."
+no: "Thank you all for being here. I know you're busy."
+no: "Let me start with some background on the team."
+exp: A specific, surprising fact earns attention in the first few seconds. Procedural openings waste them.
+
+## Q
+cat: Workplace Communication
+lvl: 1
+q: You need a senior leader to approve extra budget. How should your email start?
+ok: "I need your approval for an extra ₹4 lakh by Friday to fix the vendor integration. Details below."
+no: "As you may recall, the project started in January with a budget of..."
+no: "Hope you're well! Just wanted to touch base about something."
+no: "Sorry to bother you, but there's a small issue."
+exp: Bottom line up front: lead with the request and the deadline. Background and apologies bury the ask.
+
+## Q
+cat: Workplace Communication
+lvl: 2
+q: You realise your project will probably slip by a week. When should you tell your manager?
+ok: Now, with the reason and your plan to recover
+no: Once you're certain, in case it sorts itself out
+no: On the deadline, when it can't be avoided
+no: Only if they ask
+exp: No surprises: an early warning lets your manager plan and protect you. Bad news gets worse with age.
+
+## Q
+cat: Workplace Communication
+lvl: 2
+q: Your team chose a plan you argued against. What does "disagree and commit" mean you should do now?
+ok: Support the decision fully and work to make it succeed
+no: Keep raising your objection in every meeting
+no: Do the minimum so the plan's flaws become obvious
+no: Escalate to your manager's manager
+exp: You gave your view while the decision was being made. Once it's made, committing fully is what makes the team effective.
+
+## Q
+cat: Feedback & Hard Conversations
+lvl: 1
+q: Which of these is the best example of SBI feedback?
+ok: "In this morning's client call, you interrupted the client twice while she explained the issue. She went quiet after that."
+no: "You're always rude to clients."
+no: "People have been saying you interrupt a lot."
+no: "You need to work on your communication skills."
+exp: SBI names the situation, the specific behaviour and its impact. Labels, hearsay and vague advice are hard to act on and easy to dispute.
+
+## Q
+cat: Feedback & Hard Conversations
+lvl: 2
+q: Your manager gives you critical feedback that feels unfair. What's the best first response?
+ok: "Thanks for telling me. Can you give me an example so I understand?"
+no: Explain straight away why they're wrong
+no: Agree to everything to end the conversation
+no: Say nothing now and complain to HR later
+exp: Asking for an example helps you separate the useful part from whatever triggered you (Stone and Heen). You can decide afterwards what to act on.
+
+## Q
+cat: Feedback & Hard Conversations
+lvl: 2
+q: Your manager asks you to build a new dashboard during quarter-end. Which reply is a positive no?
+ok: "I want quarter-end to be right, so I can't start the dashboard this week. I could begin on the 15th, or Ravi has capacity now."
+no: "Sure, I'll fit it in somehow."
+no: "No, I'm too busy."
+no: "That's not really my job."
+exp: William Ury's positive no: yes to your priority, a clear no, then yes to an alternative. It protects the work and the relationship.
+
+## Q
+cat: Feedback & Hard Conversations
+lvl: 1
+q: You sent a client the wrong numbers. Which apology works best?
+ok: "I sent last month's figures. That's my mistake. The corrected file is attached, and I've added a check so it won't happen again."
+no: "Sorry if there was any confusion about the numbers."
+no: "Sorry, but the data team sent me the wrong file."
+no: "Apologies for any inconvenience caused."
+exp: Effective apologies acknowledge responsibility and offer a repair (Lewicki and colleagues, 2016). "Sorry if" and "but" water down the ownership.
+
+## Q
+cat: Influence & Networking
+lvl: 1
+q: You met someone interesting at a meetup on Tuesday. What's the best follow-up?
+ok: A message the next day that mentions what you discussed and shares the article you promised
+no: A LinkedIn request with no note, sent next month
+no: A long message asking for a job referral
+no: Nothing: if it's meant to be, you'll meet again
+exp: A prompt, specific follow-up that gives something first turns a chat into a connection.
+
+## Q
+cat: Influence & Networking
+lvl: 2
+q: Finance insists the report must be ready on Monday, but you can't finish it until Thursday. What should you explore first?
+ok: Why they need it on Monday: which decision or meeting it's for
+no: Whether your manager can overrule them
+no: Working all weekend to make Monday
+no: Sending an unfinished report on Monday without warning
+exp: Interests versus positions: Monday is a position. The need behind it, such as two numbers for a board meeting, can often be met another way.
+
+## Q
+cat: Influence & Networking
+lvl: 2
+q: According to research on weak ties, who is most likely to help you find your next job?
+ok: An acquaintance from a different team or company
+no: Your closest friend
+no: Your current manager
+no: A family member
+exp: Granovetter showed that weak ties carry new information, and a 2022 LinkedIn experiment found moderately weak ties the most useful for job moves.
+
+## Q
+cat: Emotional Intelligence
+lvl: 1
+q: A colleague criticises your analysis in a sharp email, copying your boss. What's the best first step?
+ok: Pause, name what you're feeling, and draft a reply you send later
+no: Reply to all immediately to defend your work
+no: Ignore it completely
+no: Forward it to friends to vent
+exp: Pausing and naming the emotion lets you respond rather than react. A calm, factual reply later lands far better.
+
+## Q
+cat: Presence & Body Language
+lvl: 1
+q: What did Mehrabian's research behind "7% words, 38% tone, 55% body language" actually show?
+ok: How people judge feelings when someone's words and tone contradict each other, using single words
+no: That words matter very little in any communication
+no: That body language decides most job interviews
+no: That tone of voice matters more than content in presentations
+exp: The figures apply to one narrow situation: mixed messages about feelings. Your words matter, and the real lesson is consistency.
+
+## Q
+cat: Presence & Body Language
+lvl: 2
+q: In a first meeting with a new client, what should you lead with?
+ok: Warmth: interest in them and their goals, before you show your expertise
+no: Your credentials, to establish authority early
+no: A detailed analysis, to show you've done the work
+no: Small talk only, saving the analysis for the next meeting
+exp: People judge warmth before competence (Fiske, Cuddy and Glick). Without warmth, competence can come across as a threat.

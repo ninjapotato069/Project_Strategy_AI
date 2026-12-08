@@ -116,3 +116,40 @@ test("backups are capped at eight", async () => {
   assert.equal(St.backups().length, 8);
   assert.equal(St.backups()[0].reason, "step 11");
 });
+
+test("a 1.2 save gains soft-skills practice defaults, and practice rules hold", async () => {
+  shim({ [KEY]: saved({ xp: 300, notes: { "data:q1": "my answer" }, inbox: [] }) });
+  const St = await loadStore();
+  const s = St.state();
+  assert.equal(s.xp, 300);
+  assert.equal(s.notes["data:q1"], "my answer");
+  assert.deepEqual(s.practice, { level: 1, reps: {}, log: {}, picks: {}, notes: {}, nx: {} });
+  assert.deepEqual(s.guides, {});
+
+  const rep = { area: "conversation", lvl: 1 };
+  assert.equal(St.practiceDone("p:greet", rep), true);
+  assert.equal(St.practiceDone("p:greet", rep), false, "once per practice per day");
+  assert.equal(s.practice.reps[1], 1, "conversation reps count towards the rung");
+  St.practiceDone("p:read-aloud", { area: "speaking", lvl: 1 });
+  assert.equal(s.practice.reps[1], 1, "other areas don't");
+  assert.ok(s.badges.rep1, "First rep badge");
+
+  St.setLadder(9);
+  assert.equal(s.practice.level, 6, "ladder is capped at six rungs");
+  assert.ok(s.badges.rung3 && s.badges.rung6);
+  St.setLadder(0);
+  assert.equal(s.practice.level, 1);
+
+  const day = Object.keys(s.practice.log)[0];
+  assert.equal(St.setReflection(day, "short"), false);
+  const xp = s.xp;
+  assert.equal(St.setReflection(day, "Asked the guard about his village and he lit up."), true);
+  assert.equal(s.xp, xp + 5);
+  assert.equal(St.setReflection(day, "Asked the guard about his village and he lit up. Again."), false, "reflection XP once a day");
+  assert.equal(St.markGuide("talk"), true);
+  assert.equal(St.markGuide("talk"), false);
+  St.flush();
+  const back = JSON.parse(globalThis.localStorage.getItem(KEY));
+  assert.ok(back.practice.log[day].includes("p:greet"));
+  assert.ok(back.guides.talk);
+});

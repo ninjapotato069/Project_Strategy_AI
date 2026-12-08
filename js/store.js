@@ -1,7 +1,7 @@
 // Progress, XP, levels, streaks, spaced repetition and badges.
 // Progress lives in this device's localStorage, with a mirror in IndexedDB and rolling backups,
 // so it survives app updates: new versions only ever add fields (see migrate()).
-import { dayKey, daysBetween } from "./core.js";
+import { dayKey, daysBetween, addDays } from "./core.js";
 
 const KEY = "psai.v1";
 const BKEY = "psai.backups";
@@ -21,6 +21,9 @@ function fresh() {
     cards: {}, cases: {}, guesses: {}, guessHits: 0,
     drills: { n: 0, ok: 0, best: {}, sprints: 0 }, quiz: { n: 0, ok: 0 },
     daily: {}, drops: {}, news: {}, badges: {}, custom: [], notes: {}, inbox: [],
+    // soft-skills daily practice: ladder rung, reps per rung, ids done per day, today's picks, reflections
+    practice: { level: 1, reps: {}, log: {}, picks: {}, notes: {}, nx: {} },
+    guides: {},
     settings: { goal: 60, theme: "auto", newPerDay: 15 },
   };
 }
@@ -409,6 +412,63 @@ export function addInbox(items) {
   emit({ type: "inbox" });
 }
 
+// ---------- soft-skills practice ----------
+const RUNGS = 6;
+const keepRecent = (obj, days) => {
+  const cut = addDays(dayKey(), -days);
+  for (const k of Object.keys(obj)) if (k < cut) delete obj[k];
+};
+
+/** Today's three practice picks, fixed for the day once chosen. */
+export function setPracticePicks(day, ids) {
+  S.practice.picks[day] = ids.slice(0, 3);
+  keepRecent(S.practice.picks, 14);
+  save();
+}
+
+/** Log a practice rep for today: +10 XP once per practice per day. Conversation reps count towards the ladder. */
+export function practiceDone(id, item = {}) {
+  const day = dayKey();
+  const log = (S.practice.log[day] ||= []);
+  if (log.includes(id)) return false;
+  log.push(id);
+  if (item.area === "conversation" && item.lvl) S.practice.reps[item.lvl] = (S.practice.reps[item.lvl] || 0) + 1;
+  award(10, "practice");
+  emit({ type: "practice" });
+  return true;
+}
+
+export function setLadder(level) {
+  S.practice.level = Math.max(1, Math.min(RUNGS, Math.round(level) || 1));
+  save();
+  emit({ type: "practice" });
+  checkBadges();
+}
+
+/** Evening reflection, saved on this device. The first 30+ character note each day earns 5 XP. */
+export function setReflection(day, text) {
+  const t = String(text || "").slice(0, 2000);
+  if (t.trim()) S.practice.notes[day] = t;
+  else delete S.practice.notes[day];
+  if (t.trim().length >= 30 && !S.practice.nx[day]) {
+    S.practice.nx[day] = 1;
+    keepRecent(S.practice.nx, 60);
+    award(5, "reflection");
+    return true;
+  }
+  save();
+  return false;
+}
+
+/** Mark a guide as read: +15 XP the first time. */
+export function markGuide(id) {
+  if (S.guides[id]) return false;
+  S.guides[id] = Date.now();
+  award(15, "guide");
+  return true;
+}
+const practiceDays = (s) => Object.values(s.practice?.log || {}).filter((l) => l.length).length;
+
 export function addCustom(card) {
   if (S.custom.some((c) => c.id === card.id)) return false;
   S.custom.push({ ...card, added: Date.now() });
@@ -459,10 +519,15 @@ export const BADGES = [
   { id: "scrum", name: "Scrum master", desc: "Master 80% of Agile & Scrum", test: (s, l) => catShare(s, l, "pm", ["Agile & Scrum"]) >= 0.8 },
   { id: "numbers", name: "Fingertip facts", desc: "Master every fingertip number", test: (s, l) => catShare(s, l, "consult", ["Fingertip Numbers"]) >= 1 },
   { id: "level5", name: "Consultant", desc: "Reach level 5", test: (s) => levelInfo(s.xp).level >= 5 },
-  { id: "polymath", name: "Polymath", desc: "Master half of every track", test: (s, l) => ["ai", "consult", "pm", "data"].every((t) => trackShare(s, l, t) >= 0.5) },
+  { id: "polymath", name: "Polymath", desc: "Master half of every track", test: (s, l) => ["ai", "consult", "pm", "data", "soft"].every((t) => trackShare(s, l, t) >= 0.5) },
   { id: "sql", name: "Query whisperer", desc: "Master 80% of SQL & Databases", test: (s, l) => catShare(s, l, "data", ["SQL & Databases"]) >= 0.8 },
   { id: "interview", name: "Interview ready", desc: "Master half of the interview questions", test: (s, l) => interviewShare(s, l) >= 0.5 },
   { id: "words10", name: "Word collector", desc: "Drop 10 words for new cards", test: (s) => (s.inbox || []).length >= 10 },
+  { id: "rep1", name: "First rep", desc: "Complete a soft-skills practice", test: (s) => practiceDays(s) >= 1 },
+  { id: "practice7", name: "People person", desc: "Practise soft skills on 7 different days", test: (s) => practiceDays(s) >= 7 },
+  { id: "rung3", name: "Ice breaker", desc: "Reach rung 3 of the conversation ladder", test: (s) => (s.practice?.level || 1) >= 3 },
+  { id: "rung6", name: "Connector", desc: "Reach the top of the conversation ladder", test: (s) => (s.practice?.level || 1) >= 6 },
+  { id: "guides", name: "Playbook", desc: "Read every soft-skills guide", test: (s, l) => !!l?.guides && Object.keys(s.guides || {}).length >= l.guides },
 ];
 
 export function checkBadges() {
