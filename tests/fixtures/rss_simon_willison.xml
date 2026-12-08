@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Simon Willison</title>
+<entry><title>Prompt injection in MCP tool descriptions is still unsolved</title><link href="https://example.com/simon-pi" rel="alternate"/><published>2026-12-07T21:00:00+00:00</published><summary type="html">&lt;p&gt;Tool poisoning via MCP servers, again.&lt;/p&gt;</summary></entry>
+<entry><title>My sourdough starter, week three</title><link href="https://example.com/bread" rel="alternate"/><updated>2026-12-07T08:00:00+00:00</updated><summary>Bread.</summary></entry>
+</feed>

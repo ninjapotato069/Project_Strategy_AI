@@ -1,0 +1,593 @@
+#!/usr/bin/env python3
+"""Refresh headlines, the buzz radar and the current drop.
+
+Runs four times a day in GitHub Actions (see .github/workflows/refresh.yml).
+Standard library only. Every source is optional: if one fails, the rest still publish.
+
+  python3 scripts/refresh.py                              # live
+  python3 scripts/refresh.py --fixtures tests/fixtures    # offline, for tests
+
+Optional: set ANTHROPIC_API_KEY (repo secret) to auto-define new buzzwords with Claude.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import email.utils
+import hashlib
+import html
+import json
+import math
+import os
+import pathlib
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+UA = "ProjectStrategyAI/1.0 (+https://github.com/ninjapotato069/Project_Strategy_AI)"
+SLOTS = ["Morning drop", "Midday drop", "Evening drop", "Night drop"]
+
+# (name, url, weight, every item is AI-related?)
+RSS = [
+    ("OpenAI", "https://openai.com/news/rss.xml", 1.3, True),
+    ("Google DeepMind", "https://deepmind.google/blog/rss.xml", 1.2, True),
+    ("Google Research", "https://research.google/blog/rss/", 1.0, False),
+    ("Hugging Face", "https://huggingface.co/blog/feed.xml", 1.0, True),
+    ("Simon Willison", "https://simonwillison.net/atom/everything/", 1.1, False),
+    ("MIT Technology Review", "https://www.technologyreview.com/topic/artificial-intelligence/feed", 1.1, True),
+    ("The Verge", "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", 1.0, True),
+    ("TechCrunch", "https://techcrunch.com/category/artificial-intelligence/feed/", 1.0, True),
+    ("VentureBeat", "https://venturebeat.com/category/ai/feed/", 0.9, True),
+    ("Latent Space", "https://www.latent.space/feed", 1.0, True),
+    ("Import AI", "https://importai.substack.com/feed", 1.0, True),
+    ("Interconnects", "https://www.interconnects.ai/feed", 1.0, True),
+    ("Ahead of AI", "https://magazine.sebastianraschka.com/feed", 0.9, True),
+    ("NVIDIA", "https://blogs.nvidia.com/feed/", 0.8, False),
+    ("AWS Machine Learning", "https://aws.amazon.com/blogs/machine-learning/feed/", 0.7, True),
+    ("Analytics India Magazine", "https://analyticsindiamag.com/feed/", 0.8, True),
+]
+HN_QUERIES = ["AI", "LLM", "AI agent", "OpenAI", "Anthropic", "Claude", "Gemini", "GPT", "DeepSeek", "Qwen", "MCP"]
+HF_URL = "https://huggingface.co/api/daily_papers?limit=40"
+
+AI_CASE = re.compile(r"\b(AI|AGI|LLMs?|GPUs?|RAG|MCP|GPT[-\w.]*|ChatGPT|OpenAI|DeepMind|Nvidia|NVIDIA)\b")
+AI_WORDS = re.compile(
+    r"\b((?:claude|gemini|gemma|llama|qwen|deepseek|mistral|grok|kimi|phi)\w*|copilot|anthropic|hugging ?face|machine learning|"
+    r"deep learning|neural net\w*|transformers?|chatbots?|agentic|ai agents?|inference|diffusion model\w*|"
+    r"multimodal|reasoning models?|embeddings?|fine-?tun\w*|prompt\w*|vibe coding|coding agents?|"
+    r"language models?|foundation models?|artificial intelligence|superintelligence|robotics)\b",
+    re.I,
+)
+MODEL_RE = re.compile(
+    r"\b(GPT-\d[\w.]*(?:\s(?:mini|nano|pro|Turbo|Codex))?|Claude(?:\s(?:Opus|Sonnet|Haiku|Fable|Mythos))?(?:\s\d(?:\.\d)?)?|"
+    r"Gemini(?:\s\d(?:\.\d)?)?(?:\s(?:Pro|Flash|Ultra|Nano|Live|Deep Think))?|Gemma\s?\d[\w]*|Llama\s?\d[\w.]*|"
+    r"Qwen\s?\d[\w.\-]*|DeepSeek[-\s]?(?:V|R)\d[\w.]*|Mistral\s(?:Large|Medium|Small)(?:\s\d[\w.]*)?|Grok[-\s]?\d[\w.]*|"
+    r"Kimi[-\s]?K\d[\w.]*|GLM-?\d[\w.]*|MiniMax[-\s]?M\d[\w.]*|Phi-\d[\w.]*|Sora\s?\d|Veo\s?\d[\w.]*|Amazon Ergo(?:\s\d(?:\.\d)?)?|"
+    r"Nova\s(?:Pro|Lite|Premier|Micro))\b"
+)
+ORGS = {
+    "OpenAI": r"\bOpenAI\b", "Anthropic": r"\bAnthropic\b", "Google": r"\bGoogle\b", "DeepMind": r"\bDeepMind\b",
+    "Meta": r"\bMeta\b", "Microsoft": r"\bMicrosoft\b", "Nvidia": r"\bN[Vv][Ii][Dd][Ii][Aa]\b", "Apple": r"\bApple\b",
+    "Amazon": r"\b(Amazon|AWS)\b", "xAI": r"\bxAI\b", "Mistral": r"\bMistral\b", "DeepSeek": r"\bDeepSeek\b",
+    "Alibaba": r"\b(Alibaba|Qwen)\b", "Moonshot AI": r"\b(Moonshot|Kimi)\b", "Zhipu": r"\b(Zhipu|Z\.ai)\b",
+    "MiniMax": r"\bMiniMax\b", "Hugging Face": r"\bHugging ?Face\b", "Perplexity": r"\bPerplexity\b",
+    "Cohere": r"\bCohere\b", "Cursor": r"\b(Cursor|Anysphere)\b", "IBM": r"\bIBM\b", "Salesforce": r"\bSalesforce\b",
+    "Samsung": r"\bSamsung\b", "TSMC": r"\bTSMC\b", "AMD": r"\bAMD\b", "Intel": r"\bIntel\b", "Oracle": r"\bOracle\b",
+    "Reliance Jio": r"\b(Reliance|Jio)\b", "TCS": r"\b(TCS|Tata Consultancy)\b", "Infosys": r"\bInfosys\b",
+    "Sarvam": r"\bSarvam\b", "Krutrim": r"\bKrutrim\b",
+}
+ORG_RE = {k: re.compile(v) for k, v in ORGS.items()}
+MODEL_ORG = [("GPT", "OpenAI"), ("Sora", "OpenAI"), ("Claude", "Anthropic"), ("Gemini", "Google"), ("Gemma", "Google"),
+             ("Veo", "Google"), ("Llama", "Meta"), ("Qwen", "Alibaba"), ("DeepSeek", "DeepSeek"), ("Grok", "xAI"),
+             ("Kimi", "Moonshot AI"), ("GLM", "Zhipu"), ("MiniMax", "MiniMax"), ("Mistral", "Mistral"), ("Phi", "Microsoft"),
+             ("Amazon", "Amazon"), ("Nova", "Amazon")]
+SOURCE_ORG = {"OpenAI": "OpenAI", "Google DeepMind": "Google", "Google Research": "Google", "NVIDIA": "Nvidia",
+              "AWS Machine Learning": "Amazon", "Hugging Face": "Hugging Face"}
+
+ACRONYM_STOP = set("""AI US UK EU CEO CTO CFO COO CMO API APIS GPU GPUS CPU TPU IPO LLM LLMS AGI ML NLP IT PR HR VC VCS PC TV OS USB HTML CSS
+JS SQL PDF URL HTTP HTTPS AWS IBM AMD TSMC NASA FBI FTC SEC DOJ FDA NHS UN WHO GDP CES WWDC GPT CUDA RAM SSD HBM DRAM AR VR XR EV EVS
+UPI RBI SEBI NPCI IRDAI USA UAE NYC SF LA DC Q1 Q2 Q3 Q4 H1 H2 FY OK ID IDS IP IPS RSS XML JSON CLI SDK SDKS UI UX ASIC FAQ NEW
+AND THE FOR WITH YOU NOT ARE HOW WHY WHAT NOW ITS ALL OUR MY BUT CAN BIG TOP NO II III IV VI VII VIII IX XI XII CO INC LLC LTD
+MCP RAG AGI ASI SOTA PHD MBA MIT UC UCLA ETH KPI KPIS ROI B2B B2C D2C CRM ERP EOD ETA GW MW KW KWH TB GB MB PB FPS UK US""".split())
+PHRASE_RE = re.compile(
+    r"\b((?:agentic|test-time|inference-time|multi-agent|always-on|long-horizon|on-device|open-weight|sovereign|"
+    r"physical|embodied|synthetic|world|reasoning|context|vibe|spec-driven|ai-native)\s[a-z][a-z\-]{3,})\b",
+    re.I,
+)
+SUFFIX_RE = re.compile(r"\b([A-Za-z]+(?:maxxing|slop)|[A-Za-z][\w-]*-?[Bb]ench)\b")
+STOPWORDS = set("""that this with from have will more most than into over what when where which their there about after before being
+also just only your they them were been could would should might these those other some such very much many make made using used
+uses says said gets gives takes adds goes comes here help helps model models company companies users user tool tools team teams
+data news week year years today review launch launches launched release releases released update updates""".split())
+GENERIC_ALIASES = {"skills", "tools", "agents", "agent", "permissions", "router", "attention", "eval", "evaluations", "scaffold",
+                   "scaffolding", "handoff", "weights", "tokens", "token", "recall", "precision", "fairness", "emergence",
+                   "compute", "slop", "inference", "benchmarks", "benchmark", "orchestrator", "multimodal", "agentic"}
+
+
+def log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+# ------------------------------------------------------------------ fetching
+class Fetcher:
+    def __init__(self, fixtures: pathlib.Path | None):
+        self.fixtures = fixtures
+
+    def get(self, url: str, key: str) -> bytes:
+        if self.fixtures:
+            p = self.fixtures / key
+            if not p.exists():
+                raise FileNotFoundError(f"fixture {key} missing")
+            return p.read_bytes()
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.read(3_000_000)
+
+
+def strip_html(text: str) -> str:
+    text = re.sub(r"<[^>]+>", " ", html.unescape(text or ""))
+    return re.sub(r"\s+", " ", html.unescape(text)).strip()
+
+
+def parse_date(text: str | None) -> float | None:
+    if not text:
+        return None
+    text = text.strip()
+    try:
+        return email.utils.parsedate_to_datetime(text).timestamp()
+    except (TypeError, ValueError, IndexError):
+        pass
+    try:
+        return dt.datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def parse_feed(raw: bytes) -> list[dict]:
+    """RSS 2.0, RSS 1.0/RDF and Atom -> [{title, link, ts, summary}]."""
+    root = ET.fromstring(raw)
+    out = []
+    for el in root.iter():
+        if local(el.tag) not in ("item", "entry"):
+            continue
+        rec = {"title": "", "link": "", "ts": None, "summary": ""}
+        for ch in el:
+            name = local(ch.tag)
+            if name == "title":
+                rec["title"] = strip_html("".join(ch.itertext()))
+            elif name == "link":
+                href = ch.attrib.get("href")
+                rel = ch.attrib.get("rel", "alternate")
+                if href and rel == "alternate":
+                    rec["link"] = href
+                elif not href and (ch.text or "").strip():
+                    rec["link"] = ch.text.strip()
+            elif name in ("pubDate", "published", "updated", "date") and rec["ts"] is None:
+                rec["ts"] = parse_date(ch.text)
+            elif name in ("description", "summary", "content", "encoded") and not rec["summary"]:
+                rec["summary"] = strip_html("".join(ch.itertext()))[:400]
+        if rec["title"] and rec["link"].startswith("http"):
+            out.append(rec)
+    return out
+
+
+def is_ai(text: str) -> bool:
+    return bool(AI_CASE.search(text) or AI_WORDS.search(text))
+
+
+def norm_key(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", title.lower())[:70]
+
+
+def item_hash(url: str, title: str) -> str:
+    return hashlib.sha1((url or norm_key(title)).encode()).hexdigest()[:10]
+
+
+def collect(fetcher: Fetcher, now: float, ai_check) -> tuple[list[dict], list[dict]]:
+    items: list[dict] = []
+    sources: list[dict] = []
+    since = int(now - 48 * 3600)
+
+    # Hacker News (Algolia search API)
+    hn_n, hn_err = 0, None
+    for i, q in enumerate(HN_QUERIES):
+        url = ("https://hn.algolia.com/api/v1/search?" + urllib.parse.urlencode(
+            {"query": q, "tags": "story", "numericFilters": f"created_at_i>{since},points>25", "hitsPerPage": 30}))
+        try:
+            data = json.loads(fetcher.get(url, "hn.json" if fetcher.fixtures else f"hn{i}"))
+        except Exception as e:  # noqa: BLE001
+            hn_err = str(e)[:120]
+            continue
+        for h in data.get("hits", []):
+            title = (h.get("title") or "").strip()
+            if not title or not ai_check(title):
+                continue
+            link = h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID')}"
+            pts, com = h.get("points") or 0, h.get("num_comments") or 0
+            items.append({"t": title, "u": link, "s": "Hacker News", "ts": h.get("created_at_i") or now,
+                          "pop": math.log1p(pts) + 0.3 * math.log1p(com), "w": 1.0, "x": ""})
+            hn_n += 1
+        if fetcher.fixtures:
+            break
+    sources.append({"name": "Hacker News", "ok": hn_n > 0 or hn_err is None, "n": hn_n, **({"err": hn_err} if hn_err and not hn_n else {})})
+
+    # Hugging Face daily papers
+    try:
+        papers = json.loads(fetcher.get(HF_URL, "hf.json"))
+        n = 0
+        for p in papers if isinstance(papers, list) else []:
+            paper = p.get("paper") or {}
+            title = (p.get("title") or paper.get("title") or "").strip()
+            pid = paper.get("id") or p.get("id")
+            if not title or not pid:
+                continue
+            ts = parse_date(p.get("publishedAt") or paper.get("publishedAt")) or now
+            items.append({"t": title, "u": f"https://huggingface.co/papers/{pid}", "s": "Hugging Face Papers", "ts": ts,
+                          "pop": math.log1p(paper.get("upvotes") or 0), "w": 0.8,
+                          "x": strip_html(paper.get("summary") or p.get("summary") or "")[:300]})
+            n += 1
+        sources.append({"name": "Hugging Face Papers", "ok": True, "n": n})
+    except Exception as e:  # noqa: BLE001
+        sources.append({"name": "Hugging Face Papers", "ok": False, "n": 0, "err": str(e)[:120]})
+
+    # RSS / Atom feeds
+    for name, url, weight, ai_only in RSS:
+        key = "rss_" + re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") + ".xml"
+        try:
+            recs = parse_feed(fetcher.get(url, key))
+        except Exception as e:  # noqa: BLE001
+            sources.append({"name": name, "ok": False, "n": 0, "err": str(e)[:120]})
+            continue
+        n = 0
+        for r in recs[:40]:
+            text = f"{r['title']} {r['summary']}"
+            if not ai_only and not ai_check(text):
+                continue
+            items.append({"t": r["title"], "u": r["link"], "s": name, "ts": r["ts"] or now, "pop": 1.0, "w": weight,
+                          "x": r["summary"][:300]})
+            n += 1
+        sources.append({"name": name, "ok": True, "n": n})
+    return items, sources
+
+
+# ------------------------------------------------------------------ glossary matching
+def build_matchers(lib: dict) -> list[tuple[str, re.Pattern]]:
+    out = []
+    for c in lib["cards"]:
+        if c["track"] != "ai" or c.get("nobuzz"):
+            continue
+        names = {re.sub(r"\s*\([^)]*\)\s*$", "", c["term"]).strip(), *c.get("aka", [])}
+        pats = []
+        for n in names:
+            n = n.strip()
+            if len(n) < 3 or n.lower() in GENERIC_ALIASES:
+                continue
+            esc = re.escape(n).replace(r"\ ", r"[\s-]")
+            acronym_like = n.isupper() or (re.fullmatch(r"[A-Z0-9][A-Za-z0-9]*[A-Z0-9]", n) and sum(ch.isupper() for ch in n) >= 2)
+            if acronym_like:
+                pats.append(rf"(?<![\w-]){esc}s?(?![\w-])")
+            else:
+                pats.append(rf"(?i:(?<![\w-]){esc}(?:s|es)?(?![\w-]))")
+        if pats:
+            out.append((c["id"], re.compile("|".join(pats))))
+    return out
+
+
+def glossary_names(lib: dict) -> set[str]:
+    names = set()
+    for c in lib["cards"]:
+        names.add(re.sub(r"\s*\([^)]*\)\s*$", "", c["term"]).lower())
+        names.update(a.lower() for a in c.get("aka", []))
+        m = re.search(r"\(([^)]+)\)", c["term"])
+        if m:
+            names.add(m.group(1).lower())
+    return names
+
+
+def tag_item(it: dict, matchers) -> None:
+    text = f"{it['t']} {it.get('x', '')}"
+    it["terms"] = [cid for cid, rx in matchers if rx.search(text)][:6]
+    seen = []
+    for m in MODEL_RE.findall(it["t"]):
+        m = re.sub(r"\s+", " ", m).strip()
+        if m not in seen:
+            seen.append(m)
+    it["models"] = seen[:4]
+    orgs = [k for k, rx in ORG_RE.items() if rx.search(it["t"])]
+    for m in seen:
+        for prefix, org in MODEL_ORG:
+            if m.startswith(prefix) and org not in orgs:
+                orgs.append(org)
+    src_org = SOURCE_ORG.get(it.get("s", ""))
+    if src_org and src_org not in orgs:
+        orgs.append(src_org)
+    it["orgs"] = orgs[:5]
+
+
+def score(it: dict, now: float) -> float:
+    age_h = max(0.0, (now - float(it["ts"])) / 3600)
+    return (1.0 + it.get("pop", 1.0)) * it.get("w", 1.0) * (0.5 ** (age_h / 24))
+
+
+# ------------------------------------------------------------------ emerging terms
+def emerging_terms(window: list[dict], known: set[str], models: set[str]) -> list[dict]:
+    counts: dict[str, dict] = {}
+
+    def add(term: str, it: dict):
+        key = term.lower()
+        if key in known or key in models or any(key in m.lower() for m in models):
+            return
+        rec = counts.setdefault(key, {"forms": {}, "items": {}})
+        rec["forms"][term] = rec["forms"].get(term, 0) + 1
+        rec["items"][it["h"]] = {"t": it["t"], "u": it["u"]}
+
+    for it in window:
+        title = f"{it['t']} {(it.get('x') or '')[:200]}"
+        for a in re.findall(r"\b[A-Z][A-Z0-9]{1,5}s?\b", title):
+            base = a[:-1] if a.endswith("s") and a[:-1].isupper() else a
+            if base in ACRONYM_STOP or len(base) < 2 or base.isdigit() or re.fullmatch(r"[IVXL]+", base):
+                continue
+            add(base, it)
+        for m in PHRASE_RE.findall(title):
+            words = m.split()
+            if words[-1].lower() in STOPWORDS:
+                continue
+            add(m.lower() if not m.isupper() else m, it)
+        for m in SUFFIX_RE.findall(title):
+            add(m, it)
+    out = []
+    for key, rec in counts.items():
+        n = len(rec["items"])
+        if n < 2:
+            continue
+        form = max(rec["forms"].items(), key=lambda kv: kv[1])[0]
+        out.append({"term": form, "n": n, "ex": list(rec["items"].values())[:2]})
+    out.sort(key=lambda r: (-r["n"], r["term"]))
+    return out[:12]
+
+
+def define_with_claude(terms: list[dict], cache: dict) -> int:
+    key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    todo = [t for t in terms if t["term"].lower() not in cache][:5]
+    if not key or not todo:
+        return 0
+    model = os.environ.get("ANTHROPIC_MODEL", "").strip() or "claude-haiku-5-5"
+    listing = "\n".join(f'- "{t["term"]}" (seen in: {t["ex"][0]["t"]})' for t in todo)
+    prompt = (
+        "You help a candidate prepare for AI, strategy-consulting and product interviews. For each term below, seen in "
+        "this week's AI news, return a JSON array of objects with keys: term, def (at most 45 words, plain English, what it "
+        "is), why (at most 30 words, why it matters for business or interviews). If a term is not a real AI or technology "
+        "concept (for example a stray acronym or a person's initials), set def to null. Return only the JSON array.\n\n" + listing
+    )
+    body = json.dumps({"model": model, "max_tokens": 1500, "messages": [{"role": "user", "content": prompt}]}).encode()
+    req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, method="POST", headers={
+        "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            resp = json.loads(r.read())
+        text = "".join(b.get("text", "") for b in resp.get("content", []) if b.get("type") == "text")
+        arr = json.loads(re.search(r"\[.*\]", text, re.S).group(0))
+    except Exception as e:  # noqa: BLE001
+        log(f"  Claude definitions skipped: {str(e)[:160]}")
+        return 0
+    n = 0
+    stamp = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    for row in arr if isinstance(arr, list) else []:
+        if not isinstance(row, dict) or not isinstance(row.get("term"), str):
+            continue
+        d = row.get("def")
+        cache[row["term"].lower()] = {
+            "term": row["term"][:60],
+            "def": d.strip()[:400] if isinstance(d, str) and d.strip() else None,
+            "why": row["why"].strip()[:300] if isinstance(row.get("why"), str) else "",
+            "at": stamp,
+        }
+        n += 1
+    return n
+
+
+# ------------------------------------------------------------------ drops
+def slot_for(now_ist: dt.datetime) -> int:
+    h = now_ist.hour
+    return 0 if 4 <= h < 11 else 1 if 11 <= h < 16 else 2 if 16 <= h < 21 else 3
+
+
+def rotate(ids: list[str], ptr: int, k: int, recent: dict, now: float, skip: set[str]) -> tuple[list[str], int]:
+    picked: list[str] = []
+    n = len(ids)
+    tries = 0
+    while len(picked) < k and tries < n:
+        cid = ids[ptr % n]
+        ptr += 1
+        tries += 1
+        if cid in skip or cid in picked or now - recent.get(cid, 0) < 3 * 86400:
+            continue
+        picked.append(cid)
+    return picked, ptr % max(1, n)
+
+
+def round_robin(cards: list[dict]) -> list[str]:
+    """Interleave categories so each drop mixes topics: cat1[0], cat2[0], ..., cat1[1], ..."""
+    groups: dict[str, list[str]] = {}
+    for c in cards:
+        groups.setdefault(c["cat"], []).append(c["id"])
+    out, i = [], 0
+    while any(groups.values()):
+        for g in list(groups.values()):
+            if i < len(g):
+                out.append(g[i])
+        i += 1
+        if i > max(len(g) for g in groups.values()):
+            break
+    return out
+
+
+def make_drop(lib: dict, state: dict, hot: list[dict], now: float, now_ist: dt.datetime) -> dict:
+    ptr = state.setdefault("ptr", {})
+    recent = state.setdefault("recent", {})
+    order = {t: round_robin([c for c in lib["cards"] if c["track"] == t]) for t in ("ai", "consult", "pm")}
+    why: dict[str, str] = {}
+    trending = []
+    for h in hot:
+        if len(trending) >= 2:
+            break
+        if now - recent.get(h["id"], 0) >= 3 * 86400:
+            trending.append(h["id"])
+            why[h["id"]] = f"In the news this week ({h['n']} mention{'s' if h['n'] > 1 else ''})"
+    ai_more, ptr["ai"] = rotate(order["ai"], ptr.get("ai", 0), 4 - len(trending), recent, now, set(trending))
+    consult, ptr["consult"] = rotate(order["consult"], ptr.get("consult", 0), 2, recent, now, set())
+    pm, ptr["pm"] = rotate(order["pm"], ptr.get("pm", 0), 2, recent, now, set())
+    cards = trending + ai_more + consult + pm
+    for cid in cards:
+        recent[cid] = now
+    for cid in [k for k, v in recent.items() if now - v > 30 * 86400]:
+        del recent[cid]
+    cases, guesses = lib["cases"], lib["guesses"]
+    ci, gi = ptr.get("case", 0) % len(cases), ptr.get("guess", 0) % len(guesses)
+    ptr["case"], ptr["guess"] = ci + 1, gi + 1
+    slot = slot_for(now_ist)
+    return {
+        "id": f"{now_ist.date().isoformat()}-{slot}",
+        "label": SLOTS[slot],
+        "at": dt.datetime.fromtimestamp(now, dt.timezone.utc).isoformat(timespec="seconds"),
+        "cards": cards,
+        "case": cases[ci]["id"],
+        "guess": guesses[gi]["id"],
+        "why": why,
+    }
+
+
+# ------------------------------------------------------------------ main
+def read_json(path: pathlib.Path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def write_json(path: pathlib.Path, obj) -> None:
+    path.write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--fixtures", type=pathlib.Path)
+    ap.add_argument("--now", type=float, help="override current time (unix seconds), for tests")
+    ap.add_argument("--data", type=pathlib.Path, default=DATA, help="data folder (default: data/)")
+    args = ap.parse_args()
+    data = args.data
+    now = args.now or time.time()
+    now_ist = dt.datetime.fromtimestamp(now, IST)
+
+    lib = read_json(data / "library.json", None)
+    if not lib:
+        log("data/library.json missing: run scripts/build_content.py first")
+        return 1
+    archive = read_json(data / "news_archive.json", {"items": []})
+    state = read_json(data / "state.json", {})
+    feed_old = read_json(data / "feed.json", {})
+    auto = read_json(data / "auto_terms.json", {})
+
+    matchers = build_matchers(lib)
+
+    def ai_check(text: str) -> bool:
+        return is_ai(text) or bool(MODEL_RE.search(text)) or any(rx.search(text) for _, rx in matchers)
+
+    fresh, sources = collect(Fetcher(args.fixtures), now, ai_check)
+    for s in sources:
+        log(f"  {s['name']:<26} {'ok ' if s['ok'] else 'ERR'} {s['n']:>3}{'  ' + s['err'] if s.get('err') else ''}")
+
+    # merge into the archive (14 days), de-duplicating by URL and by title
+    by_key: dict[str, dict] = {}
+    for it in archive.get("items", []) + fresh:
+        it["h"] = it.get("h") or item_hash(it["u"], it["t"])
+        k = norm_key(it["t"])
+        prev = by_key.get(k)
+        if prev is None or it.get("pop", 0) > prev.get("pop", 0):
+            if prev is not None:
+                it["ts"] = min(float(prev["ts"]), float(it["ts"]))
+            by_key[k] = it
+    items = [it for it in by_key.values() if now - float(it["ts"]) < 14 * 86400 and float(it["ts"]) <= now + 3600]
+    items.sort(key=lambda it: -float(it["ts"]))
+    items = items[:900]
+
+    for it in items:
+        tag_item(it, matchers)
+
+    week = [it for it in items if now - float(it["ts"]) < 7 * 86400]
+    prev_week = [it for it in items if 7 * 86400 <= now - float(it["ts"]) < 14 * 86400]
+
+    def tally(rows, key):
+        c: dict[str, int] = {}
+        for it in rows:
+            for v in set(it.get(key, [])):
+                c[v] = c.get(v, 0) + 1
+        return c
+
+    t_now, t_prev = tally(week, "terms"), tally(prev_week, "terms")
+    hot = [{"id": k, "n": v, "up": v > t_prev.get(k, 0) * 1.5 + 1} for k, v in t_now.items()]
+    hot.sort(key=lambda r: (-r["n"], r["id"]))
+    models = sorted(({"name": k, "n": v} for k, v in tally(week, "models").items()), key=lambda r: (-r["n"], r["name"]))
+    orgs = sorted(({"name": k, "n": v} for k, v in tally(week, "orgs").items()), key=lambda r: (-r["n"], r["name"]))
+
+    known = glossary_names(lib)
+    emerging = emerging_terms(week, known, {m["name"] for m in models} | set(ORGS))
+    added = define_with_claude(emerging, auto)
+    if added:
+        log(f"  Claude defined {added} new term(s)")
+    for e in emerging:
+        d = auto.get(e["term"].lower())
+        if d and d.get("def"):
+            e["def"], e["why"] = d["def"], d.get("why", "")
+    emerging = [e for e in emerging if not (auto.get(e["term"].lower()) and auto[e["term"].lower()].get("def") is None)]
+
+    # headlines for the app: last 48 h first, best score, max 6 per source
+    ranked = sorted(items, key=lambda it: -score(it, now))
+    news, per = [], {}
+    for it in ranked:
+        if per.get(it["s"], 0) >= 6:
+            continue
+        per[it["s"]] = per.get(it["s"], 0) + 1
+        news.append({k: it[k] for k in ("h", "t", "u", "s", "terms", "models", "orgs")} | {"ts": int(float(it["ts"]))})
+        if len(news) >= 40:
+            break
+
+    # drop: one per slot; re-runs inside the same slot keep the same drop
+    drops = feed_old.get("drops", []) if isinstance(feed_old.get("drops"), list) else []
+    slot_id = f"{now_ist.date().isoformat()}-{slot_for(now_ist)}"
+    valid_ids = {c["id"] for c in lib["cards"]}
+    if drops and drops[0].get("id") == slot_id and all(c in valid_ids for c in drops[0].get("cards", [])):
+        drop = drops[0]
+    else:
+        drop = make_drop(lib, state, hot, now, now_ist)
+        drops = [drop] + [d for d in drops if d.get("id") != drop["id"]]
+    drops = drops[:12]
+
+    feed = {
+        "v": 1,
+        "updated": dt.datetime.fromtimestamp(now, dt.timezone.utc).isoformat(timespec="seconds"),
+        "drops": drops,
+        "news": news,
+        "buzz": {"hot": hot[:30], "models": models[:24], "orgs": orgs[:24], "emerging": emerging},
+        "sources": sources,
+    }
+    write_json(data / "feed.json", feed)
+    write_json(data / "news_archive.json", {"items": [{k: it.get(k) for k in ("h", "t", "u", "s", "ts", "pop", "w", "x")} for it in items]})
+    write_json(data / "state.json", state)
+    write_json(data / "auto_terms.json", auto)
+    ok = sum(1 for s in sources if s["ok"] and s["n"])
+    log(f"feed.json: {len(news)} headlines from {ok} sources, {len(hot)} trending concepts, {len(emerging)} emerging terms, drop {drop['id']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>OpenAI News</title>
+<item><title>Introducing new agent skills for the Responses API</title><link>https://example.com/openai-skills</link><pubDate>Mon, 07 Dec 2026 18:00:00 GMT</pubDate><description><![CDATA[<p>Agent skills and MCP support for developers. FlowBench results inside.</p>]]></description></item>
+<item><title>GPT-6.2 system card</title><link>https://example.com/gpt62-card</link><pubDate>Sun, 06 Dec 2026 15:00:00 GMT</pubDate><description>Red teaming and evals for GPT-6.2.</description></item>
+</channel></rss>

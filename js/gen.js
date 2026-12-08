@@ -1,0 +1,835 @@
+// "Improvise" engine: endless, auto-generated practice with worked solutions.
+// Pure functions (no DOM) so they can be unit-tested in Node.
+import {
+  pick, randInt, jitter, clamp, shuffle, roundSig, trimNum, fmtIN, fmtBig, fmtIntl,
+  fmtPct, fmtSignedPct,
+} from "./core.js";
+
+// ---------- option builders ----------
+function build(rng, correct, wrongs, fmt) {
+  const seen = new Set();
+  const out = [];
+  const add = (v, ok) => {
+    if (typeof v !== "number" || !isFinite(v)) return;
+    const s = fmt(v);
+    if (seen.has(s)) return;
+    seen.add(s);
+    out.push({ s, ok });
+  };
+  add(correct, true);
+  for (const w of wrongs) { if (out.length >= 4) break; add(w, false); }
+  for (let k = 1; out.length < 4 && k < 60; k++) {
+    const f = 1 + (k % 2 ? 1 : -1) * 0.13 * Math.ceil(k / 2);
+    add(correct === 0 ? (k % 2 ? 1 : -1) * Math.ceil(k / 2) : correct * f, false);
+  }
+  const sh = shuffle(out, rng);
+  return { opts: sh.map((o) => o.s), ans: sh.findIndex((o) => o.ok) };
+}
+
+function buildStr(rng, correct, wrongs) {
+  const uniq = [correct, ...wrongs.filter((w) => w !== correct)].filter((v, i, a) => a.indexOf(v) === i).slice(0, 4);
+  const sh = shuffle(uniq, rng);
+  return { opts: sh, ans: sh.indexOf(correct) };
+}
+
+const money = (z, dp = 1) => (z < 0 ? "−" : "") + "₹" + fmtIN(Math.abs(z), dp) + " crore";
+const ratio = (z) => trimNum(z, 2);
+
+// =====================================================================
+// Case maths (consulting)
+// =====================================================================
+const NICE = [12, 15, 16, 18, 24, 25, 32, 36, 40, 45, 48, 60, 64, 72, 75, 80, 96, 120, 125, 150, 180, 240, 250, 360, 480, 640, 750, 900];
+
+function pctOf(rng) {
+  const p = pick(rng, [5, 8, 12, 15, 18, 20, 25, 35, 40, 45, 60, 65, 75, 85]);
+  const b = pick(rng, NICE) * pick(rng, [10, 100, 1000]);
+  const v = (p * b) / 100;
+  return {
+    topic: "Percentages",
+    q: `What is ${p}% of ${fmtIN(b, 0)}?`,
+    ...build(rng, v, [v * 10, v / 10, ((p + 5) * b) / 100, ((p - 5) * b) / 100], (z) => fmtIN(z, 2)),
+    steps: [
+      `10% of ${fmtIN(b, 0)} = ${fmtIN(b / 10)}.`,
+      `${p}% = ${trimNum(p / 10, 1)} × ${fmtIN(b / 10)} = ${fmtIN(v)}.`,
+      "Shortcut: x% of y = y% of x, so use whichever is easier.",
+    ],
+  };
+}
+
+function pctChange(rng) {
+  const x = randInt(rng, 8, 90) * 10;
+  const p = pick(rng, [-30, -25, -20, -15, -12, -8, -5, 4, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60]);
+  const y = Math.round(x * (1 + p / 100));
+  const v = (y - x) / x;
+  return {
+    topic: "Percentages",
+    q: `Revenue moves from ₹${x} crore to ₹${y} crore. What is the percentage change?`,
+    ...build(rng, v, [(y - x) / y, -v, v + (v > 0 ? 0.05 : -0.05)], (z) => fmtSignedPct(z)),
+    steps: [
+      `Change = ${y} − ${x} = ${y - x}.`,
+      `Divide by the starting value: ${y - x} ÷ ${x} = ${fmtSignedPct(v)}.`,
+      `Common slip: dividing by the new value gives ${fmtSignedPct((y - x) / y)}.`,
+    ],
+  };
+}
+
+function margin(rng) {
+  const R = randInt(rng, 20, 99) * 10;
+  const m = pick(rng, [4, 6, 8, 10, 12, 15, 18, 20, 25, 30]) / 100;
+  const C = Math.round(R * (1 - m));
+  const v = (R - C) / R;
+  return {
+    topic: "Percentages",
+    q: `Revenue is ₹${R} crore and total costs are ₹${C} crore. What is the profit margin?`,
+    ...build(rng, v, [(R - C) / C, C / R, v + 0.05], (z) => fmtPct(z)),
+    steps: [
+      `Profit = ${R} − ${C} = ₹${R - C} crore.`,
+      `Margin = profit ÷ revenue = ${R - C} ÷ ${R} = ${fmtPct(v)}.`,
+      `Dividing by cost gives the markup (${fmtPct((R - C) / C)}), not the margin.`,
+    ],
+  };
+}
+
+function blend(rng) {
+  const a = pick(rng, [20, 30, 40, 60, 70, 75, 80]) / 100;
+  const m1 = pick(rng, [5, 8, 10, 12, 15, 20, 25, 30, 35]) / 100;
+  let m2 = m1;
+  while (m2 === m1) m2 = pick(rng, [2, 4, 5, 8, 10, 12, 18, 22, 40]) / 100;
+  const v = a * m1 + (1 - a) * m2;
+  return {
+    topic: "Percentages",
+    q: `Segment A is ${fmtPct(a, 0)} of revenue at a ${fmtPct(m1, 0)} margin; segment B is the rest at ${fmtPct(m2, 0)}. What is the blended margin?`,
+    ...build(rng, v, [(m1 + m2) / 2, m1, m2], (z) => fmtPct(z)),
+    steps: [
+      `Weighted average = ${fmtPct(a, 0)} × ${fmtPct(m1, 0)} + ${fmtPct(1 - a, 0)} × ${fmtPct(m2, 0)} = ${fmtPct(v)}.`,
+      `A simple average (${fmtPct((m1 + m2) / 2)}) ignores the revenue mix.`,
+    ],
+  };
+}
+
+function breakeven(rng) {
+  const FC = pick(rng, [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 24, 30]);
+  const P = pick(rng, [200, 250, 300, 400, 500, 600, 800, 1000, 1200]);
+  const VC = Math.round((P * pick(rng, [0.4, 0.5, 0.6, 0.7, 0.75])) / 10) * 10;
+  const units = (FC * 1e7) / (P - VC);
+  return {
+    topic: "Breakeven & payback",
+    q: `Fixed costs are ₹${FC} crore a year. Price is ₹${P} and variable cost ₹${VC} per unit. What is the breakeven volume?`,
+    ...build(rng, units, [(FC * 1e7) / P, (FC * 1e7) / VC, units * 10], (z) => fmtBig(z) + " units"),
+    steps: [
+      `Contribution per unit = ${P} − ${VC} = ₹${P - VC}.`,
+      `Breakeven = fixed costs ÷ contribution = ${fmtIN(FC * 1e7, 0)} ÷ ${P - VC} ≈ ${fmtBig(units)} units.`,
+    ],
+  };
+}
+
+function payback(rng) {
+  const I = pick(rng, [10, 12, 15, 20, 24, 30, 36, 40, 45, 50, 60, 80]);
+  const A = pick(rng, [2, 3, 4, 5, 6, 8, 10, 12, 15]);
+  const v = I / A;
+  return {
+    topic: "Breakeven & payback",
+    q: `A ₹${I} crore automation project saves ₹${A} crore a year. What is the simple payback period?`,
+    ...build(rng, v, [A / I, v + 1, Math.max(0.3, v - 1), v * 2], (z) => trimNum(z, 1) + " years"),
+    steps: [
+      `Payback = investment ÷ annual saving = ${I} ÷ ${A} = ${trimNum(v, 1)} years.`,
+      "It ignores the time value of money and savings after payback; use NPV for the full picture.",
+    ],
+  };
+}
+
+function cagr(rng) {
+  const m = pick(rng, [1.5, 2, 2.5, 3, 4]);
+  const n = pick(rng, [3, 4, 5, 6, 8, 10]);
+  const S = randInt(rng, 5, 50) * 10;
+  const v = Math.pow(m, 1 / n) - 1;
+  return {
+    topic: "Growth",
+    q: `Sales grow from ₹${S} crore to ₹${trimNum(S * m, 0)} crore in ${n} years. What is the CAGR?`,
+    ...build(rng, v, [(m - 1) / n, v + 0.03, Math.max(0.005, v - 0.03)], (z) => fmtPct(z)),
+    steps: [
+      `CAGR = (End ÷ Start)^(1/n) − 1 = ${m}^(1/${n}) − 1 ≈ ${fmtPct(v)}.`,
+      m === 2
+        ? `Rule of 72 check: 72 ÷ ${n} ≈ ${trimNum(72 / n, 1)}%.`
+        : `Check: (1 + ${fmtPct(v)})^${n} ≈ ${trimNum(Math.pow(1 + v, n), 2)}×.`,
+      `The simple average (${fmtPct((m - 1) / n)} a year) overstates growth because it ignores compounding.`,
+    ],
+  };
+}
+
+function rule72(rng) {
+  const r = pick(rng, [3, 4, 6, 8, 9, 12, 15, 18, 24]);
+  const v = 72 / r;
+  return {
+    topic: "Growth",
+    q: `Roughly how long does money take to double at ${r}% a year?`,
+    ...build(rng, v, [100 / r, v * 2, 50 / r], (z) => trimNum(z, 1) + " years"),
+    steps: [
+      `Rule of 72: years to double ≈ 72 ÷ ${r} = ${trimNum(v, 1)} years.`,
+      `Exact: ln 2 ÷ ln(1 + ${r}%) = ${trimNum(Math.log(2) / Math.log(1 + r / 100), 1)} years.`,
+    ],
+  };
+}
+
+function elasticity(rng) {
+  const e = pick(rng, [-0.3, -0.5, -0.8, -1.2, -1.5, -2]);
+  const p = (pick(rng, [5, 10, 15, 20]) / 100) * (rng() < 0.7 ? 1 : -1);
+  const dq = e * p;
+  const v = (1 + p) * (1 + dq) - 1;
+  return {
+    topic: "Growth",
+    q: `Price elasticity of demand is ${e}. If price ${p > 0 ? "rises" : "falls"} ${fmtPct(Math.abs(p), 0)}, what happens to revenue?`,
+    ...build(rng, v, [p, dq, -v], (z) => fmtSignedPct(z)),
+    steps: [
+      `Volume change = ${e} × ${fmtSignedPct(p, 0)} = ${fmtSignedPct(dq)}.`,
+      `Revenue change = (1 ${p > 0 ? "+" : "−"} ${fmtPct(Math.abs(p), 0)}) × (1 ${dq > 0 ? "+" : "−"} ${fmtPct(Math.abs(dq))}) − 1 = ${fmtSignedPct(v)}.`,
+      Math.abs(e) < 1
+        ? "Inelastic demand: price and revenue move in the same direction."
+        : "Elastic demand: price and revenue move in opposite directions.",
+    ],
+  };
+}
+
+function perpetuity(rng) {
+  const CF = pick(rng, [5, 8, 10, 12, 15, 20, 25]);
+  const r = pick(rng, [8, 10, 12, 15]);
+  const g = pick(rng, [0, 0, 2, 3, 4, 5].filter((x) => x < r - 3));
+  const v = CF / ((r - g) / 100);
+  const fmt = (z) => "₹" + fmtIN(roundSig(z, 3), 1) + " crore";
+  return {
+    topic: "Valuation",
+    q: g
+      ? `A business will generate ₹${CF} crore of cash next year, growing ${g}% a year forever. At a ${r}% discount rate, what is it worth today?`
+      : `A business generates ₹${CF} crore of cash a year, forever. At a ${r}% discount rate, what is it worth today?`,
+    ...build(rng, v, g ? [CF / ((r + g) / 100), CF / (r / 100), CF * r] : [CF * r, CF / ((r + 2) / 100), v * 1.5], fmt),
+    steps: g
+      ? [`Growing perpetuity = CF ÷ (r − g) = ${CF} ÷ (${r}% − ${g}%) = ${fmt(v)}.`, `Without growth: ${CF} ÷ ${r}% = ${fmt(CF / (r / 100))}.`]
+      : [`Perpetuity = CF ÷ r = ${CF} ÷ ${r}% = ${fmt(v)}.`, "Shortcut: at 10%, value = 10× the annual cash flow."],
+  };
+}
+
+function perUser(rng) {
+  const R = pick(rng, [120, 450, 800, 1200, 2400, 4800, 9600]);
+  const U = pick(rng, [0.4, 0.8, 1.2, 2, 3, 6, 12]);
+  const v = R / U;
+  return {
+    topic: "Valuation",
+    q: `A platform earns ₹${fmtIN(R, 0)} crore a year from ${trimNum(U, 1)} crore users. What is the annual revenue per user?`,
+    ...build(rng, v, [v * 10, v / 10, v * 100], (z) => "₹" + fmtIN(Math.round(z), 0)),
+    steps: [`Crore cancels out: ${fmtIN(R, 0)} ÷ ${trimNum(U, 1)} = ₹${fmtIN(Math.round(v), 0)} per user a year (≈ ₹${fmtIN(Math.round(v / 12), 0)} a month).`],
+  };
+}
+
+function units(rng) {
+  const kind = pick(rng, ["cr2m", "l2m", "m2cr", "bn2cr", "lcr2t", "usd2cr"]);
+  if (kind === "cr2m") {
+    const x = pick(rng, [2.5, 4, 7.5, 12, 35, 80, 150, 450]);
+    return { topic: "Units & share", q: `₹${x} crore is how many million rupees?`, ...build(rng, x * 10, [x, x * 100, x / 10], (z) => trimNum(z, 2) + " million"), steps: [`1 crore = 10 million, so ${x} crore = ${trimNum(x * 10, 2)} million.`] };
+  }
+  if (kind === "l2m") {
+    const x = pick(rng, [5, 15, 25, 45, 60, 75, 120, 350]);
+    return { topic: "Units & share", q: `${x} lakh is how many million?`, ...build(rng, x / 10, [x, x / 100, x * 10], (z) => trimNum(z, 2) + " million"), steps: [`10 lakh = 1 million, so ${x} lakh = ${trimNum(x / 10, 2)} million.`] };
+  }
+  if (kind === "m2cr") {
+    const x = pick(rng, [5, 20, 45, 120, 250, 600, 1500]);
+    return { topic: "Units & share", q: `${x} million is how many crore?`, ...build(rng, x / 10, [x, x * 10, x / 100], (z) => trimNum(z, 2) + " crore"), steps: [`1 crore = 10 million, so ${x} million = ${trimNum(x / 10, 2)} crore.`] };
+  }
+  if (kind === "bn2cr") {
+    const x = pick(rng, [0.5, 1.2, 2, 3.5, 8, 15, 40]);
+    return { topic: "Units & share", q: `${x} billion is how many crore?`, ...build(rng, x * 100, [x * 10, x * 1000, x * 1e4], (z) => fmtIN(z, 1) + " crore"), steps: [`1 billion = 100 crore, so ${x} billion = ${fmtIN(x * 100, 1)} crore.`] };
+  }
+  if (kind === "lcr2t") {
+    const x = pick(rng, [2, 5, 8.9, 31, 346]);
+    return { topic: "Units & share", q: `₹${x} lakh crore is how many trillion rupees?`, ...build(rng, x, [x * 10, x / 10, x * 100], (z) => trimNum(z, 2) + " trillion"), steps: [`1 lakh crore = 10⁵ × 10⁷ = 10¹² = 1 trillion, so ₹${x} lakh crore = ₹${x} trillion.`] };
+  }
+  const usd = pick(rng, [0.5, 1, 2.5, 4, 10, 25]);
+  const fx = pick(rng, [88, 90, 92]);
+  const v = (usd * 1e9 * fx) / 1e7;
+  return {
+    topic: "Units & share",
+    q: `At ₹${fx} per dollar, US$${usd} billion is about how many crore rupees?`,
+    ...build(rng, v, [v * 10, v / 10, usd * fx], (z) => "₹" + fmtIN(Math.round(z), 0) + " crore"),
+    steps: [`${usd} billion × ${fx} = ₹${fmtIN(usd * fx, 1)} billion.`, `1 billion = 100 crore, so that's ₹${fmtIN(v, 0)} crore.`],
+  };
+}
+
+function share(rng) {
+  const M = pick(rng, [20, 25, 40, 50, 60, 80, 120]);
+  const ours = Math.round(M * pick(rng, [0.06, 0.08, 0.12, 0.15, 0.18, 0.24]) * 10) / 10;
+  const leader = Math.round(M * pick(rng, [0.32, 0.36, 0.4]) * 10) / 10;
+  if (rng() < 0.5) {
+    const v = ours / M;
+    return {
+      topic: "Units & share",
+      q: `The market is ${M} lakh units a year and the client sells ${ours} lakh. What is its market share?`,
+      ...build(rng, v, [ours / (M - ours), ours / leader, v * 10], (z) => fmtPct(z)),
+      steps: [`Share = ${ours} ÷ ${M} = ${fmtPct(v)}. Say whether share is by volume or by value.`],
+    };
+  }
+  const v = ours / leader;
+  return {
+    topic: "Units & share",
+    q: `In a ${M} lakh-unit market the client sells ${ours} lakh units and the leader ${leader} lakh. What is the client's relative market share?`,
+    ...build(rng, v, [leader / ours, ours / M, v + 0.2], (z) => trimNum(z, 2) + "×"),
+    steps: [`Relative share = your share ÷ the leader's share = ${ours} ÷ ${leader} = ${trimNum(v, 2)}×.`, "Below 1× means you're not the leader (the BCG matrix uses this axis)."],
+  };
+}
+
+export const MATH = { pctOf, pctChange, margin, blend, breakeven, payback, cagr, rule72, elasticity, perpetuity, perUser, units, share };
+
+// =====================================================================
+// PM, Lean & Six Sigma formulas
+// =====================================================================
+function evm(rng) {
+  let BAC, pl, apct, AC, guard = 0;
+  do {
+    BAC = pick(rng, [40, 50, 80, 100, 120, 150, 200, 250, 300]);
+    pl = pick(rng, [0.3, 0.4, 0.5, 0.6, 0.7]);
+    apct = clamp(Math.round((pl + pick(rng, [-0.2, -0.15, -0.1, -0.05, 0.05, 0.1])) * 100) / 100, 0.15, 0.9);
+    AC = Math.round(BAC * apct * pick(rng, [0.8, 0.9, 1.1, 1.2, 1.25, 1.35]) * 10) / 10;
+  } while (AC >= BAC * 0.92 && ++guard < 30);
+  const PV = BAC * pl, EV = BAC * apct;
+  const CPI = EV / AC, SPI = EV / PV, CV = EV - AC, SV = EV - PV;
+  const EAC = BAC / CPI, ETC = EAC - AC, VAC = BAC - EAC, TCPI = (BAC - EV) / (BAC - AC);
+  const metric = pick(rng, ["CPI", "SPI", "CV", "SV", "EAC", "ETC", "VAC", "TCPI"]);
+  const m = (z) => money(z, 1);
+  const spec = {
+    CPI: [CPI, [AC / EV, PV / AC, SPI], ratio],
+    SPI: [SPI, [PV / EV, CPI, EV / BAC], ratio],
+    CV: [CV, [AC - EV, SV, PV - AC], m],
+    SV: [SV, [PV - EV, CV, AC - PV], m],
+    EAC: [EAC, [BAC * CPI, AC + (BAC - EV), BAC / SPI], m],
+    ETC: [ETC, [EAC - EV, BAC - AC, EAC], m],
+    VAC: [VAC, [EAC - BAC, BAC - AC, CV], m],
+    TCPI: [TCPI, [(BAC - AC) / (BAC - EV), CPI, 1 / CPI], ratio],
+  }[metric];
+  return {
+    topic: "Earned value",
+    q: `Budget at completion is ₹${BAC} crore. By now the plan was ${fmtPct(pl, 0)} complete; the work is actually ${fmtPct(apct, 0)} complete and ₹${fmtIN(AC, 1)} crore has been spent. What is the ${metric}?`,
+    ...build(rng, spec[0], spec[1], spec[2]),
+    steps: [
+      `PV = ${fmtPct(pl, 0)} × ${BAC} = ₹${fmtIN(PV, 1)} crore; EV = ${fmtPct(apct, 0)} × ${BAC} = ₹${fmtIN(EV, 1)} crore; AC = ₹${fmtIN(AC, 1)} crore.`,
+      `CV = EV − AC = ${m(CV)}; SV = EV − PV = ${m(SV)}.`,
+      `CPI = EV ÷ AC = ${ratio(CPI)}; SPI = EV ÷ PV = ${ratio(SPI)}.`,
+      `EAC = BAC ÷ CPI = ${m(EAC)}; ETC = EAC − AC = ${m(ETC)}; VAC = BAC − EAC = ${m(VAC)}.`,
+      `TCPI = (BAC − EV) ÷ (BAC − AC) = ${ratio(TCPI)}.`,
+      `Read: ${CPI < 1 ? "over budget" : "under budget"} and ${SPI < 1 ? "behind schedule" : "ahead of schedule"}.`,
+    ],
+  };
+}
+
+function pert(rng) {
+  const O = randInt(rng, 2, 8), M = O + randInt(rng, 1, 6), P = M + randInt(rng, 2, 12);
+  const E = (O + 4 * M + P) / 6, sd = (P - O) / 6;
+  const days = (z) => trimNum(z, 2) + " days";
+  const steps = [
+    `E = (O + 4M + P) ÷ 6 = (${O} + ${4 * M} + ${P}) ÷ 6 = ${days(E)}.`,
+    `σ ≈ (P − O) ÷ 6 = (${P} − ${O}) ÷ 6 = ${days(sd)}.`,
+    `A triangular (simple) average would give ${days((O + M + P) / 3)}.`,
+  ];
+  if (rng() < 0.65) {
+    return { topic: "Scheduling", q: `Optimistic ${O} days, most likely ${M}, pessimistic ${P}. What is the PERT (beta) estimate?`, ...build(rng, E, [(O + M + P) / 3, M, (O + P) / 2], days), steps };
+  }
+  return { topic: "Scheduling", q: `Optimistic ${O} days, most likely ${M}, pessimistic ${P}. What is the PERT standard deviation?`, ...build(rng, sd, [(P - O) / 3, (P - O) / 2, (P - M) / 6], days), steps };
+}
+
+function channels(rng) {
+  const n = randInt(rng, 4, 12), add = randInt(rng, 2, 6);
+  const c = (k) => (k * (k - 1)) / 2;
+  const f = (z) => fmtIN(z, 0);
+  if (rng() < 0.5) {
+    return { topic: "Scheduling", q: `How many communication channels are there in a team of ${n} people?`, ...build(rng, c(n), [n * (n - 1), (n * n) / 2, c(n - 1)], f), steps: [`Channels = n(n − 1) ÷ 2 = ${n} × ${n - 1} ÷ 2 = ${c(n)}.`] };
+  }
+  const v = c(n + add) - c(n);
+  return {
+    topic: "Scheduling",
+    q: `A team of ${n} grows to ${n + add}. How many communication channels are added?`,
+    ...build(rng, v, [c(n + add), c(add), add * (n - 1)], f),
+    steps: [`Before: ${n} × ${n - 1} ÷ 2 = ${c(n)}. After: ${n + add} × ${n + add - 1} ÷ 2 = ${c(n + add)}.`, `Added = ${c(n + add)} − ${c(n)} = ${v}.`],
+  };
+}
+
+function cpm(rng) {
+  const A = randInt(rng, 2, 6), B = randInt(rng, 2, 9), D = randInt(rng, 2, 6), E = randInt(rng, 1, 5);
+  let C = randInt(rng, 2, 9);
+  if (C === B) C += 1;
+  if (rng() < 0.6) {
+    const p1 = A + B + D + E, p2 = A + C + D + E, dur = Math.max(p1, p2);
+    const crit = p1 > p2 ? "B" : "C", non = crit === "B" ? "C" : "B", fl = Math.abs(B - C);
+    const base = `Activities in days: A ${A}; B ${B} and C ${C} both follow A; D ${D} follows both B and C; E ${E} follows D.`;
+    const steps = [`Paths: A-B-D-E = ${p1} days; A-C-D-E = ${p2} days.`, `Critical path = the longer one: A-${crit}-D-E = ${dur} days.`, `${non} has ${fl} days of total float.`];
+    if (rng() < 0.6) return { topic: "Scheduling", q: `${base} What is the project duration?`, ...build(rng, dur, [A + B + C + D + E, Math.min(p1, p2), dur + 1], (z) => Math.round(z) + " days"), steps };
+    return { topic: "Scheduling", q: `${base} How much total float does activity ${non} have?`, ...build(rng, fl, [0, Math.max(B, C), fl + 1], (z) => Math.round(z) + " days"), steps };
+  }
+  // second topology: A→C, B→C, B→D, C→E, D→E
+  const paths = { "A-C-E": A + C + E, "B-C-E": B + C + E, "B-D-E": B + D + E };
+  const vals = Object.values(paths).sort((a, b) => b - a);
+  const dur = vals[0];
+  const crit = Object.keys(paths).find((k) => paths[k] === dur);
+  return {
+    topic: "Scheduling",
+    q: `Activities in days: A ${A} and B ${B} start the project; C ${C} follows A and B; D ${D} follows B; E ${E} follows C and D. What is the project duration?`,
+    ...build(rng, dur, [A + B + C + D + E, vals[1], dur + 2], (z) => Math.round(z) + " days"),
+    steps: [`Paths: ${Object.entries(paths).map(([k, v]) => `${k} = ${v}`).join("; ")}.`, `The longest path (${crit}) is critical: ${dur} days.`],
+  };
+}
+
+function takt(rng) {
+  const hours = pick(rng, [7, 7.5, 8, 15, 22.5]);
+  const demand = pick(rng, [300, 360, 450, 600, 720, 900, 1200, 1800]);
+  const sec = (hours * 3600) / demand;
+  return {
+    topic: "Lean & flow",
+    q: `Available time is ${hours} hours and customer demand is ${fmtIN(demand, 0)} units in that time. What is the takt time?`,
+    ...build(rng, sec, [sec / 60, sec * 2, sec / 2], (z) => trimNum(z, 1) + " seconds"),
+    steps: [`${hours} h = ${fmtIN(hours * 3600, 0)} seconds.`, `Takt = available time ÷ demand = ${fmtIN(hours * 3600, 0)} ÷ ${fmtIN(demand, 0)} = ${trimNum(sec, 1)} seconds per unit.`],
+  };
+}
+
+function little(rng) {
+  const th = pick(rng, [20, 25, 40, 50, 60, 80, 100, 120, 150]);
+  const lt = pick(rng, [2, 3, 4, 5, 6, 8, 10, 12]);
+  const wip = th * lt;
+  const mode = pick(rng, ["lt", "wip", "th"]);
+  const law = "Little's Law: WIP = throughput × lead time.";
+  if (mode === "lt") return { topic: "Lean & flow", q: `A team has ${fmtIN(wip, 0)} requests in progress and closes ${th} a day. What is the average lead time?`, ...build(rng, lt, [th / wip, lt * 2, wip / 10], (z) => trimNum(z, 1) + " days"), steps: [law, `Lead time = WIP ÷ throughput = ${fmtIN(wip, 0)} ÷ ${th} = ${lt} days.`] };
+  if (mode === "wip") return { topic: "Lean & flow", q: `A claims team closes ${th} claims a day, and a claim takes ${lt} days on average from receipt to closure. How many claims are open at any time, on average?`, ...build(rng, wip, [th + lt, wip * 2, th / lt], (z) => fmtIN(Math.round(z), 0) + " claims"), steps: [law, `WIP = ${th} × ${lt} = ${fmtIN(wip, 0)} claims.`] };
+  return { topic: "Lean & flow", q: `${fmtIN(wip, 0)} items are in progress and the average lead time is ${lt} days. What is the throughput?`, ...build(rng, th, [wip * lt, lt / wip, th * 2], (z) => trimNum(z, 2) + " a day"), steps: [law, `Throughput = WIP ÷ lead time = ${fmtIN(wip, 0)} ÷ ${lt} = ${th} a day.`] };
+}
+
+function oee(rng) {
+  const A = randInt(rng, 78, 96) / 100, P = randInt(rng, 75, 98) / 100, Q = randInt(rng, 950, 999) / 1000;
+  const v = A * P * Q;
+  return {
+    topic: "Lean & flow",
+    q: `Availability is ${fmtPct(A, 0)}, performance ${fmtPct(P, 0)} and quality ${fmtPct(Q, 1)}. What is the OEE?`,
+    ...build(rng, v, [(A + P + Q) / 3, A * P, Math.min(A, P, Q)], (z) => fmtPct(z)),
+    steps: [`OEE = A × P × Q = ${fmtPct(A, 0)} × ${fmtPct(P, 0)} × ${fmtPct(Q, 1)} = ${fmtPct(v)}.`, "World-class OEE is often quoted around 85%."],
+  };
+}
+
+function pce(rng) {
+  const va = pick(rng, [20, 30, 45, 60, 90, 120]);
+  const lead = pick(rng, [1, 2, 3, 5, 6, 8]);
+  const total = lead * 8 * 60;
+  const v = va / total;
+  return {
+    topic: "Lean & flow",
+    q: `A service request needs ${va} minutes of real work but takes ${lead} working day${lead > 1 ? "s" : ""} (8 hours each) end to end. What is the process cycle efficiency?`,
+    ...build(rng, v, [va / (lead * 24 * 60), v * 10, 1 - v], (z) => fmtPct(z, 1)),
+    steps: [`Lead time = ${lead} × 8 h × 60 = ${fmtIN(total, 0)} minutes.`, `PCE = value-added time ÷ lead time = ${va} ÷ ${fmtIN(total, 0)} = ${fmtPct(v, 1)}.`, "Most of the lead time is waiting: attack queues and handoffs first."],
+  };
+}
+
+export function normInv(p) {
+  const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+  const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+  const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+  const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+  const pl = 0.02425;
+  if (p < pl) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  if (p > 1 - pl) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  const q = p - 0.5, r = q * q;
+  return ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+/** Long-term DPMO -> sigma level (with the 1.5σ shift). */
+export const sigmaLevel = (dpmo) => normInv(1 - dpmo / 1e6) + 1.5;
+
+function dpmo(rng) {
+  const units = pick(rng, [500, 800, 1000, 1200, 1500, 2000, 2500, 4000]);
+  const opp = pick(rng, [2, 3, 4, 5, 8, 10]);
+  const defects = randInt(rng, 3, 60);
+  const v = (defects / (units * opp)) * 1e6;
+  return {
+    topic: "Six Sigma",
+    q: `${defects} defects are found in ${fmtIN(units, 0)} forms, each with ${opp} defect opportunities. What is the DPMO?`,
+    ...build(rng, v, [(defects / units) * 1e6, v * 10, v / 10], (z) => fmtIN(Math.round(z), 0)),
+    steps: [`DPMO = defects ÷ (units × opportunities) × 10⁶ = ${defects} ÷ ${fmtIN(units * opp, 0)} × 10⁶ = ${fmtIN(Math.round(v), 0)}.`, `That's roughly ${trimNum(sigmaLevel(v), 1)}σ (long-term, with the 1.5σ shift).`],
+  };
+}
+
+function sigma(rng) {
+  const lvl = pick(rng, [2, 3, 4, 5, 6]);
+  const base = { 2: 308538, 3: 66807, 4: 6210, 5: 233, 6: 3.4 }[lvl];
+  const d = lvl === 6 ? 3.4 : Math.round(base * pick(rng, [0.85, 0.95, 1.05, 1.15]));
+  const others = [1, 2, 3, 4, 5, 6].filter((x) => x !== lvl).sort((a, b) => Math.abs(a - lvl) - Math.abs(b - lvl)).slice(0, 3);
+  return {
+    topic: "Six Sigma",
+    q: `A process runs at about ${fmtIN(d, 1)} defects per million opportunities. Which long-term sigma level is closest?`,
+    ...buildStr(rng, `${lvl}σ`, others.map((x) => `${x}σ`)),
+    steps: ["Memorise: 308,538 ≈ 2σ; 66,807 ≈ 3σ; 6,210 ≈ 4σ; 233 ≈ 5σ; 3.4 ≈ 6σ (long-term, 1.5σ shift)."],
+  };
+}
+
+function rty(rng) {
+  const n = pick(rng, [3, 3, 4]);
+  const ys = Array.from({ length: n }, () => randInt(rng, 85, 99) / 100);
+  const v = ys.reduce((a, b) => a * b, 1);
+  const avg = ys.reduce((a, b) => a + b, 0) / n;
+  return {
+    topic: "Six Sigma",
+    q: `A process has ${n} steps with first-pass yields of ${ys.map((y) => fmtPct(y, 0)).join(", ")}. What is the rolled throughput yield?`,
+    ...build(rng, v, [avg, Math.min(...ys), v - 0.05], (z) => fmtPct(z)),
+    steps: [`RTY = ${ys.map((y) => fmtPct(y, 0)).join(" × ")} = ${fmtPct(v)}.`, `The average (${fmtPct(avg)}) hides the compounding "hidden factory" of rework.`],
+  };
+}
+
+function cpk(rng) {
+  const W = pick(rng, [20, 30, 40, 60]);
+  const c = 100, LSL = c - W / 2, USL = c + W / 2;
+  const sd = W / pick(rng, [4, 5, 6, 8, 9, 10, 12]);
+  const off = pick(rng, [0, 0.1, 0.15, 0.2, 0.25]) * W * (rng() < 0.5 ? -1 : 1);
+  const mean = c + off;
+  const Cp = W / (6 * sd);
+  const Cpk = Math.min(USL - mean, mean - LSL) / (3 * sd);
+  const steps = [
+    `Cp = (USL − LSL) ÷ 6σ = ${W} ÷ ${trimNum(6 * sd, 2)} = ${ratio(Cp)}.`,
+    `Cpk = min(USL − μ, μ − LSL) ÷ 3σ = min(${trimNum(USL - mean, 1)}, ${trimNum(mean - LSL, 1)}) ÷ ${trimNum(3 * sd, 2)} = ${ratio(Cpk)}.`,
+    Cpk < 1 ? "Below 1: out-of-spec output; centre the process and/or reduce variation." : Cpk < 1.33 ? "Between 1 and 1.33: marginal capability." : "1.33 or more: capable for most purposes.",
+  ];
+  const base = `Specification limits are ${LSL} to ${USL}. The process mean is ${trimNum(mean, 1)} and the standard deviation ${trimNum(sd, 2)}.`;
+  if (rng() < 0.7) return { topic: "Six Sigma", q: `${base} What is Cpk?`, ...build(rng, Cpk, [Cp, Math.max(USL - mean, mean - LSL) / (3 * sd), Math.min(USL - mean, mean - LSL) / (6 * sd)], ratio), steps };
+  return { topic: "Six Sigma", q: `${base} What is Cp?`, ...build(rng, Cp, [W / (3 * sd), (6 * sd) / W, Cp * 2], ratio), steps };
+}
+
+function rpn(rng) {
+  const names = shuffle(["Wrong bank details captured", "Document not uploaded", "Duplicate payment issued", "Address not updated", "Nominee name mismatch", "Premium posted to the wrong policy"], rng).slice(0, 4);
+  const rows = names.map((m) => ({ m, S: randInt(rng, 2, 10), O: randInt(rng, 2, 9), D: randInt(rng, 2, 9) }));
+  rows.forEach((r) => (r.rpn = r.S * r.O * r.D));
+  let best = rows.reduce((a, b) => (b.rpn > a.rpn ? b : a));
+  if (rows.filter((r) => r.rpn === best.rpn).length > 1) { best.D = Math.min(10, best.D + 1); best.rpn = best.S * best.O * best.D; }
+  best = rows.reduce((a, b) => (b.rpn > a.rpn ? b : a));
+  return {
+    topic: "Six Sigma",
+    q: `By risk priority number, which failure mode should be tackled first?\n${rows.map((r) => `- ${r.m}: S ${r.S}, O ${r.O}, D ${r.D}`).join("\n")}`,
+    ...buildStr(rng, best.m, rows.filter((r) => r !== best).map((r) => r.m)),
+    steps: [...rows.map((r) => `${r.m}: ${r.S} × ${r.O} × ${r.D} = ${r.rpn}.`), "Also act on any mode with severity 9–10, whatever its RPN."],
+  };
+}
+
+function emv(rng) {
+  const p1 = pick(rng, [0.1, 0.2, 0.25, 0.3, 0.4]), i1 = pick(rng, [5, 8, 10, 12, 20, 25]);
+  const p2 = pick(rng, [0.1, 0.2, 0.25, 0.3, 0.5]), i2 = pick(rng, [4, 6, 15, 30, 40]);
+  const opp = rng() < 0.5 ? { p: pick(rng, [0.1, 0.2, 0.3]), i: pick(rng, [5, 10, 15]) } : null;
+  const total = -(p1 * i1 + p2 * i2) + (opp ? opp.p * opp.i : 0);
+  const f = (z) => (z < 0 ? "−" : "+") + "₹" + trimNum(Math.abs(z), 2) + " lakh";
+  return {
+    topic: "Agile & risk",
+    q: `Two threats: a ${fmtPct(p1, 0)} chance of a ₹${i1} lakh cost and a ${fmtPct(p2, 0)} chance of a ₹${i2} lakh cost${opp ? `; plus an opportunity: a ${fmtPct(opp.p, 0)} chance of saving ₹${opp.i} lakh` : ""}. What is the combined expected monetary value?`,
+    ...build(rng, total, [-(i1 + i2), -total, total - 2], f),
+    steps: [`Threats: −(${fmtPct(p1, 0)} × ${i1}) − (${fmtPct(p2, 0)} × ${i2}) = −₹${trimNum(p1 * i1 + p2 * i2, 2)} lakh.`, opp ? `Opportunity: +${fmtPct(opp.p, 0)} × ${opp.i} = +₹${trimNum(opp.p * opp.i, 2)} lakh.` : "No opportunities to offset.", `EMV = ${f(total)}. Size the contingency reserve from the threats' EMV.`],
+  };
+}
+
+function velocity(rng) {
+  const v0 = randInt(rng, 18, 40);
+  const vs = [v0, v0 + randInt(rng, -6, 6), v0 + randInt(rng, -6, 6)];
+  const avg = (vs[0] + vs[1] + vs[2]) / 3;
+  const backlog = pick(rng, [120, 160, 180, 200, 240, 300, 360]);
+  const v = Math.ceil(backlog / avg);
+  return {
+    topic: "Agile & risk",
+    q: `The last three sprints delivered ${vs.join(", ")} story points. ${backlog} points remain in the release backlog. At average velocity, how many more sprints are needed?`,
+    ...build(rng, v, [Math.floor(backlog / avg), Math.ceil(backlog / Math.max(...vs)), Math.ceil(backlog / Math.min(...vs)), v + 2], (z) => Math.round(z) + " sprints"),
+    steps: [`Average velocity = (${vs.join(" + ")}) ÷ 3 = ${trimNum(avg, 1)}.`, `${backlog} ÷ ${trimNum(avg, 1)} = ${trimNum(backlog / avg, 2)} → round up to ${v} sprints.`, `Give a range from best and worst sprints: ${Math.ceil(backlog / Math.max(...vs))}–${Math.ceil(backlog / Math.min(...vs))} sprints.`],
+  };
+}
+
+function capacity(rng) {
+  const members = randInt(rng, 4, 9), days = 10, leave = randInt(rng, 0, 6), focus = pick(rng, [0.6, 0.65, 0.7, 0.75, 0.8]);
+  const v = (members * days - leave) * 8 * focus;
+  return {
+    topic: "Agile & risk",
+    q: `A ${members}-person team has a two-week sprint (10 working days), ${leave} person-days of leave, 8-hour days and a focus factor of ${focus}. How many productive hours are available?`,
+    ...build(rng, v, [members * days * 8 * focus, (members * days - leave) * 8, (members * days - leave) * focus], (z) => fmtIN(Math.round(z), 0) + " hours"),
+    steps: [`Person-days = ${members} × 10 − ${leave} = ${members * days - leave}.`, `Hours = ${members * days - leave} × 8 × ${focus} = ${fmtIN(Math.round(v), 0)}.`],
+  };
+}
+
+export const PMGEN = { evm, pert, cpm, channels, takt, little, oee, pce, dpmo, sigma, rty, cpk, rpn, emv, velocity, capacity };
+
+export const DRILLS = {
+  math: { name: "Case maths", track: "consult", gens: MATH },
+  pm: { name: "PM & Six Sigma formulas", track: "pm", gens: PMGEN },
+};
+
+export function drillTopics(set) {
+  const gens = DRILLS[set].gens;
+  const probe = () => 0.42;
+  const topics = {};
+  for (const [k, g] of Object.entries(gens)) {
+    const t = g(probe).topic;
+    (topics[t] = topics[t] || []).push(k);
+  }
+  return topics;
+}
+
+/** One generated question: { gen, topic, q, opts, ans, steps }. */
+export function drillItem(set, rng, topic) {
+  const gens = DRILLS[set].gens;
+  let keys = Object.keys(gens);
+  if (topic) {
+    const t = drillTopics(set)[topic];
+    if (t && t.length) keys = t;
+  }
+  const key = pick(rng, keys);
+  return { gen: key, ...gens[key](rng) };
+}
+
+// =====================================================================
+// Guesstimate generator. City and airport figures are rough practice
+// assumptions, not official statistics: the method is what's being tested.
+// =====================================================================
+const CITIES = [
+  { n: "Mumbai", pop: 210, hh: 4.2, car: 0.16, tw: 0.45, ride: 0.18 },
+  { n: "Delhi NCR", pop: 330, hh: 4.4, car: 0.3, tw: 0.7, ride: 0.16 },
+  { n: "Bengaluru", pop: 140, hh: 3.8, car: 0.28, tw: 0.9, ride: 0.2 },
+  { n: "Hyderabad", pop: 110, hh: 4.0, car: 0.24, tw: 0.9, ride: 0.17 },
+  { n: "Chennai", pop: 120, hh: 3.8, car: 0.22, tw: 0.9, ride: 0.15 },
+  { n: "Kolkata", pop: 155, hh: 4.0, car: 0.1, tw: 0.4, ride: 0.1 },
+  { n: "Pune", pop: 75, hh: 4.0, car: 0.3, tw: 1.0, ride: 0.15 },
+  { n: "Ahmedabad", pop: 90, hh: 4.2, car: 0.22, tw: 0.9, ride: 0.1 },
+  { n: "Jaipur", pop: 42, hh: 4.6, car: 0.18, tw: 0.8, ride: 0.07 },
+  { n: "Lucknow", pop: 40, hh: 4.8, car: 0.15, tw: 0.8, ride: 0.06 },
+  { n: "Indore", pop: 33, hh: 4.6, car: 0.17, tw: 0.9, ride: 0.06 },
+  { n: "Kochi", pop: 22, hh: 3.9, car: 0.3, tw: 0.8, ride: 0.08 },
+];
+const AIRPORTS = [
+  { n: "Delhi", pax: 7.9, intl: 0.25 }, { n: "Mumbai", pax: 5.5, intl: 0.27 },
+  { n: "Bengaluru", pax: 4.1, intl: 0.12 }, { n: "Hyderabad", pax: 2.9, intl: 0.17 },
+  { n: "Chennai", pax: 2.2, intl: 0.2 }, { n: "Kolkata", pax: 2.1, intl: 0.1 },
+  { n: "Ahmedabad", pax: 1.3, intl: 0.15 }, { n: "Kochi", pax: 1.1, intl: 0.45 }, { n: "Pune", pax: 1.0, intl: 0.03 },
+];
+const OUTLETS = [
+  { n: "a premium coffee café", type: "counter", hours: 14, peakH: 4, peak: 30, off: 10, ticket: 350 },
+  { n: "a burger fast-food outlet", type: "counter", hours: 14, peakH: 5, peak: 55, off: 18, ticket: 300 },
+  { n: "an 8-chair unisex salon", type: "salon", seats: 8, hours: 11, mins: 40, util: 0.5, ticket: 550 },
+  { n: "one multiplex screen", type: "screen", shows: 5, seats: 180, occ: 0.32, ticket: 250, fnb: 170 },
+  { n: "a neighbourhood gym", type: "gym", members: 700, fee: 2000 },
+  { n: "a highway fuel station", type: "fuel", litres: 12000, price: 100 },
+];
+
+const tplCars = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5 * jitter(rng, 0.04), hh = pop / c.hh, own = c.car * jitter(rng, 0.1), per = 1.25;
+  const priv = hh * own * per, cabs = (pop * 4) / 1000, ref = priv + cabs;
+  return {
+    q: `How many cars are there in ${c.n}?`, unit: "cars", ref,
+    assume: [["Metro population", fmtBig(pop)], ["People per household", c.hh], ["Households with a car", fmtPct(own, 0)], ["Cars per car-owning household", per], ["Cabs and fleet cars", "4 per 1,000 people"]],
+    steps: [`Households = ${fmtBig(pop)} ÷ ${c.hh} ≈ ${fmtBig(hh)}.`, `Private cars = ${fmtBig(hh)} × ${fmtPct(own, 0)} × ${per} ≈ ${fmtBig(priv)}.`, `Cabs and fleets ≈ ${fmtBig(cabs)}.`, `Total ≈ ${fmtBig(ref)} cars.`],
+    tip: "Segment by income for extra credit: car ownership in the top income band is several times the average.",
+  };
+};
+
+const tplChai = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5, buy = 0.3 * jitter(rng, 0.2), cups = 1.6 * jitter(rng, 0.15), price = pick(rng, [10, 12, 15]);
+  const adults = pop * 0.72, ref = adults * buy * cups;
+  return {
+    q: `How many cups of tea do street stalls in ${c.n} sell each day?`, unit: "cups a day", ref,
+    assume: [["Population", fmtBig(pop)], ["Adults (15+)", "72%"], ["Adults buying tea outside on a given day", fmtPct(buy, 0)], ["Cups per buyer", trimNum(cups, 1)], ["Price per cup", "₹" + price]],
+    steps: [`Adults = ${fmtBig(pop)} × 72% ≈ ${fmtBig(adults)}.`, `Buyers today = × ${fmtPct(buy, 0)} ≈ ${fmtBig(adults * buy)}.`, `Cups = × ${trimNum(cups, 1)} ≈ ${fmtBig(ref)} a day.`, `At ₹${price} a cup, that's ≈ ₹${fmtBig(ref * price)} of sales a day.`],
+    tip: "Ask first: consumption, or stall sales only? Home tea is a different market.",
+  };
+};
+
+const tplPumps = (rng) => {
+  const c = pick(rng, CITIES);
+  const hh = (c.pop * 1e5) / c.hh, cars = hh * c.car * 1.25, tws = hh * c.tw;
+  const carL = 2.2 * jitter(rng, 0.1), twL = 0.35 * jitter(rng, 0.1), pumpL = pick(rng, [6000, 8000, 10000]);
+  const fuel = cars * carL + tws * twL, ref = fuel / pumpL;
+  return {
+    q: `How many fuel stations does ${c.n} need?`, unit: "fuel stations", ref,
+    assume: [["Households", fmtBig(hh)], ["Cars", fmtBig(cars)], ["Two-wheelers", fmtBig(tws)], ["Fuel per car per day", trimNum(carL, 1) + " L"], ["Fuel per two-wheeler per day", trimNum(twL, 2) + " L"], ["Sales per station per day", fmtIN(pumpL, 0) + " L"]],
+    steps: [`Fuel demand = ${fmtBig(cars)} × ${trimNum(carL, 1)} L + ${fmtBig(tws)} × ${trimNum(twL, 2)} L ≈ ${fmtBig(fuel)} litres a day.`, `Stations = ${fmtBig(fuel)} ÷ ${fmtIN(pumpL, 0)} ≈ ${fmtIN(Math.round(ref), 0)}.`],
+    tip: "Demand ÷ capacity per outlet. Add trucks, buses and CNG for a fuller answer.",
+  };
+};
+
+const tplChargers = (rng) => {
+  const c = pick(rng, CITIES);
+  const hh = (c.pop * 1e5) / c.hh, cars = hh * c.car * 1.25;
+  const ev = pick(rng, [0.03, 0.05, 0.08, 0.1]), pub = pick(rng, [0.25, 0.3, 0.4]), util = pick(rng, [0.12, 0.15, 0.2]);
+  const demand = cars * ev * 40 * 0.15 * pub, per = 30 * 24 * util, ref = demand / per;
+  return {
+    q: `If ${fmtPct(ev, 0)} of cars in ${c.n} were electric, how many public fast chargers would the city need?`, unit: "chargers", ref,
+    assume: [["Cars in the city", fmtBig(cars)], ["Electric share of cars", fmtPct(ev, 0)], ["Driving per car per day", "40 km"], ["Energy use", "0.15 kWh per km"], ["Share charged publicly", fmtPct(pub, 0)], ["Charger", `30 kW at ${fmtPct(util, 0)} utilisation`]],
+    steps: [`Electric cars = ${fmtBig(cars)} × ${fmtPct(ev, 0)} ≈ ${fmtBig(cars * ev)}.`, `Public energy = cars × 40 km × 0.15 kWh × ${fmtPct(pub, 0)} ≈ ${fmtBig(demand)} kWh a day.`, `One charger delivers 30 kW × 24 h × ${fmtPct(util, 0)} ≈ ${trimNum(per, 0)} kWh a day.`, `Chargers ≈ ${fmtIN(Math.round(ref), 0)}.`],
+    tip: "Utilisation drives both the charger count and the business case.",
+  };
+};
+
+const tplFlights = (rng) => {
+  const a = pick(rng, AIRPORTS);
+  const pax = a.pax * 1e7 * jitter(rng, 0.05), dep = pax / 365 / 2;
+  const dom = dep * (1 - a.intl), intl = dep * a.intl, domLoad = 186 * 0.86, intlLoad = 240 * 0.82;
+  const ref = dom / domLoad + intl / intlLoad;
+  return {
+    q: `How many flights depart ${a.n} airport each day?`, unit: "departures a day", ref,
+    assume: [["Passengers a year", fmtBig(pax)], ["International share", fmtPct(a.intl, 0)], ["Domestic flight", "186 seats, 86% full"], ["International flight", "240 seats, 82% full"]],
+    steps: [`Departing passengers a day = ${fmtBig(pax)} ÷ 365 ÷ 2 ≈ ${fmtIN(Math.round(dep), 0)}.`, `Domestic: ${fmtIN(Math.round(dom), 0)} ÷ ${Math.round(domLoad)} ≈ ${Math.round(dom / domLoad)} flights.`, `International: ${fmtIN(Math.round(intl), 0)} ÷ ${Math.round(intlLoad)} ≈ ${Math.round(intl / intlLoad)} flights.`, `Total ≈ ${Math.round(ref)} departures (about ${Math.round(ref * 2)} movements with arrivals).`],
+    tip: "Halve annual passengers: each passenger is counted once departing and once arriving.",
+  };
+};
+
+const tplOutlet = (rng) => {
+  const tier = pick(rng, [{ n: "a metro", m: 1 }, { n: "a tier-2 city", m: 0.72 }]);
+  const o = pick(rng, OUTLETS);
+  let ref, assume, steps;
+  if (o.type === "counter") {
+    const peak = Math.round(o.peak * jitter(rng, 0.15)), off = Math.round(o.off * jitter(rng, 0.15)), ticket = Math.round((o.ticket * tier.m) / 10) * 10;
+    const orders = o.peakH * peak + (o.hours - o.peakH) * off;
+    ref = orders * ticket;
+    assume = [["Open", o.hours + " hours"], ["Peak hours", `${o.peakH} at ${peak} orders an hour`], ["Other hours", `${off} orders an hour`], ["Average ticket", "₹" + ticket]];
+    steps = [`Orders = ${o.peakH} × ${peak} + ${o.hours - o.peakH} × ${off} = ${orders}.`, `Revenue = ${orders} × ₹${ticket} ≈ ₹${fmtIN(ref, 0)} a day.`];
+  } else if (o.type === "salon") {
+    const ticket = Math.round((o.ticket * tier.m) / 10) * 10, util = o.util * jitter(rng, 0.15);
+    const cust = o.seats * ((o.hours * 60) / o.mins) * util;
+    ref = cust * ticket;
+    assume = [["Chairs", o.seats], ["Open", o.hours + " hours"], ["Service time", o.mins + " minutes"], ["Chair utilisation", fmtPct(util, 0)], ["Average ticket", "₹" + ticket]];
+    steps = [`Max services = ${o.seats} × (${o.hours * 60} ÷ ${o.mins}) = ${Math.round((o.seats * o.hours * 60) / o.mins)}.`, `At ${fmtPct(util, 0)} utilisation ≈ ${Math.round(cust)} customers × ₹${ticket} ≈ ₹${fmtIN(Math.round(ref), 0)} a day.`];
+  } else if (o.type === "screen") {
+    const occ = o.occ * jitter(rng, 0.2), ticket = Math.round((o.ticket * tier.m) / 10) * 10, fnb = Math.round((o.fnb * tier.m) / 10) * 10;
+    const heads = o.shows * o.seats * occ;
+    ref = heads * (ticket + fnb);
+    assume = [["Shows a day", o.shows], ["Seats", o.seats], ["Occupancy", fmtPct(occ, 0)], ["Ticket", "₹" + ticket], ["Food & drink per head", "₹" + fnb]];
+    steps = [`Viewers = ${o.shows} × ${o.seats} × ${fmtPct(occ, 0)} ≈ ${Math.round(heads)}.`, `Revenue = ${Math.round(heads)} × (₹${ticket} + ₹${fnb}) ≈ ₹${fmtIN(Math.round(ref), 0)} a day.`];
+  } else if (o.type === "gym") {
+    const members = Math.round(o.members * jitter(rng, 0.2)), fee = Math.round((o.fee * tier.m) / 100) * 100;
+    ref = (members * fee) / 30;
+    assume = [["Paying members", members], ["Monthly fee", "₹" + fmtIN(fee, 0)]];
+    steps = [`Monthly revenue = ${members} × ₹${fmtIN(fee, 0)} = ₹${fmtIN(members * fee, 0)}.`, `Per day ≈ ÷ 30 = ₹${fmtIN(Math.round(ref), 0)}.`];
+  } else {
+    const litres = Math.round((o.litres * jitter(rng, 0.2) * (tier.m + 0.28)) / 100) * 100;
+    ref = litres * o.price;
+    assume = [["Fuel sold a day", fmtIN(litres, 0) + " litres"], ["Average pump price", "₹" + o.price + " a litre"]];
+    steps = [`Revenue = ${fmtIN(litres, 0)} × ₹${o.price} ≈ ₹${fmtIN(ref, 0)} a day.`, "The dealer keeps only a small margin per litre, so revenue overstates profit."];
+  }
+  return { q: `What is the daily revenue of ${o.n} in ${tier.n}?`, unit: "a day", money: true, ref, assume, steps, tip: "Supply side: capacity × utilisation × price. Check capacity is physically possible." };
+};
+
+const tplLpg = (rng) => {
+  const conns = 33e7 * jitter(rng, 0.03), regular = pick(rng, [0.65, 0.7, 0.75]), daysPer = pick(rng, [40, 45, 50]), low = pick(rng, [3, 4, 5]);
+  const perYear = conns * regular * (365 / daysPer) + conns * (1 - regular) * low;
+  const ref = perYear / 365;
+  return {
+    q: "How many domestic LPG cylinders are refilled in India each day?", unit: "cylinders a day", ref,
+    assume: [["Active domestic LPG connections", fmtBig(conns)], ["Regular users", fmtPct(regular, 0)], ["A 14.2 kg cylinder lasts a regular home", daysPer + " days"], ["Refills a year for light users", low]],
+    steps: [`Regular homes: ${fmtBig(conns * regular)} × (365 ÷ ${daysPer}) ≈ ${fmtBig((conns * regular * 365) / daysPer)} refills a year.`, `Light users: ${fmtBig(conns * (1 - regular))} × ${low} ≈ ${fmtBig(conns * (1 - regular) * low)} a year.`, `Per day ≈ ${fmtBig(perYear)} ÷ 365 ≈ ${fmtBig(ref)}.`],
+    tip: "Cross-check: India uses roughly 30 million tonnes of LPG a year; ÷ 14.2 kg ≈ 58 lakh cylinder-equivalents a day, some of it commercial.",
+  };
+};
+
+const tplDiapers = (rng) => {
+  const babies = 2.3e7 * 2.5, urb = 0.35, uUse = pick(rng, [0.6, 0.7, 0.8]), rUse = pick(rng, [0.15, 0.25, 0.35]), price = pick(rng, [9, 10, 12]);
+  const perDay = babies * urb * uUse * 2.5 + babies * (1 - urb) * rUse * 1;
+  const ref = perDay * 365 * price;
+  return {
+    q: "What is the annual market size of baby diapers in India?", unit: "a year", money: true, ref,
+    assume: [["Babies in diaper age (2.3 crore births × 2.5 years)", fmtBig(babies)], ["Urban share", "35%"], ["Urban users", fmtPct(uUse, 0) + ", 2.5 a day"], ["Rural users", fmtPct(rUse, 0) + ", 1 a day"], ["Average price", "₹" + price]],
+    steps: [`Diapers a day ≈ ${fmtBig(babies * urb * uUse * 2.5)} urban + ${fmtBig(babies * (1 - urb) * rUse)} rural ≈ ${fmtBig(perDay)}.`, `A year ≈ ${fmtBig(perDay * 365)} diapers × ₹${price} ≈ ₹${fmtBig(ref)}.`],
+    tip: "Volume × price, split urban and rural. Rural penetration is the growth story.",
+  };
+};
+
+const tplHelmets = (rng) => {
+  const sales = 2.17e7, perNew = pick(rng, [1.3, 1.5, 1.8]), riders = 20e7 * jitter(rng, 0.1), life = pick(rng, [3, 4, 5]), comp = pick(rng, [0.5, 0.6, 0.7]);
+  const fresh = sales * perNew, repl = (riders * comp) / life, ref = fresh + repl;
+  return {
+    q: "How many two-wheeler helmets are sold in India each year?", unit: "helmets a year", ref,
+    assume: [["New two-wheelers sold a year", fmtBig(sales)], ["Helmets bought with each new vehicle", perNew], ["Active riders", fmtBig(riders)], ["Riders who replace helmets", fmtPct(comp, 0)], ["Helmet life", life + " years"]],
+    steps: [`With new vehicles: ${fmtBig(sales)} × ${perNew} ≈ ${fmtBig(fresh)}.`, `Replacements: ${fmtBig(riders)} × ${fmtPct(comp, 0)} ÷ ${life} ≈ ${fmtBig(repl)}.`, `Total ≈ ${fmtBig(ref)} helmets.`],
+    tip: "New-purchase plus replacement is the standard structure for durables and accessories.",
+  };
+};
+
+const tplPhones = (rng) => {
+  const users = pick(rng, [60, 65, 70]) * 1e7, cycle = pick(rng, [3.5, 4, 4.5, 5]), fresh = pick(rng, [1.5, 2, 2.5]) * 1e7, used = pick(rng, [0.08, 0.1, 0.15]);
+  const ref = (users / cycle + fresh) * (1 - used);
+  return {
+    q: "How many new smartphones are sold in India each year?", unit: "phones a year", ref,
+    assume: [["Unique smartphone users", fmtBig(users)], ["Replacement cycle", cycle + " years"], ["First-time buyers a year", fmtBig(fresh)], ["Purchases that are used/refurbished", fmtPct(used, 0)]],
+    steps: [`Replacements = ${fmtBig(users)} ÷ ${cycle} ≈ ${fmtBig(users / cycle)}.`, `+ first-time buyers ${fmtBig(fresh)}, − ${fmtPct(used, 0)} second-hand → ≈ ${fmtBig(ref)} new phones.`],
+    tip: "Industry trackers put annual shipments near 15 crore; compare your answer with that.",
+  };
+};
+
+const tplGpus = (rng) => {
+  const dau = pick(rng, [1, 2, 5, 10, 25]) * 1e7, qpd = pick(rng, [4, 6, 8, 12]), tok = pick(rng, [300, 500, 800]), per = pick(rng, [1500, 2000, 3000]);
+  const tps = (dau * qpd * tok) / 86400, ref = (tps * 2) / per / 0.6;
+  return {
+    q: `How many GPUs does a chatbot with ${fmtBig(dau)} daily users need?`, unit: "GPUs", ref,
+    assume: [["Daily users", fmtBig(dau)], ["Questions per user per day", qpd], ["Output tokens per answer", tok], ["Peak vs average load", "2×"], ["Output tokens per second per GPU", fmtIN(per, 0)], ["Target utilisation", "60%"]],
+    steps: [`Tokens a second (average) = ${fmtBig(dau)} × ${qpd} × ${tok} ÷ 86,400 ≈ ${fmtBig(tps)}.`, `Peak ≈ ${fmtBig(tps * 2)} tokens a second ÷ ${fmtIN(per, 0)} per GPU ≈ ${fmtIN(Math.round((tps * 2) / per), 0)} GPUs.`, `At 60% utilisation ≈ ${fmtIN(Math.round(ref), 0)} GPUs.`],
+    tip: "Model size, context length and reasoning tokens can move this several-fold; say so.",
+  };
+};
+
+const tplPower = (rng) => {
+  const n = pick(rng, [10000, 25000, 50000, 100000, 200000]), kw = pick(rng, [1.2, 1.4, 1.8]), pue = pick(rng, [1.2, 1.3, 1.5]);
+  const ref = (n * kw * pue) / 1000;
+  return {
+    q: `How much power does an AI data centre with ${fmtIN(n, 0)} GPUs draw?`, unit: "MW", mw: true, ref,
+    assume: [["GPUs", fmtIN(n, 0)], ["Power per GPU incl. server share", kw + " kW"], ["PUE (cooling and overheads)", pue]],
+    steps: [`IT load = ${fmtIN(n, 0)} × ${kw} kW = ${fmtIN((n * kw) / 1000, 1)} MW.`, `× PUE ${pue} ≈ ${fmtIN(ref, 0)} MW.`, `Running all year: ${fmtIN(ref, 0)} MW × 8,760 h ≈ ${fmtIN(ref * 8.76, 0)} GWh.`],
+    tip: "1 MW for a year at ₹7 a kWh costs about ₹6 crore in electricity.",
+  };
+};
+
+const tplRides = (rng) => {
+  const c = pick(rng, CITIES), pop = c.pop * 1e5, users = c.ride * jitter(rng, 0.15), trips = pick(rng, [1.5, 2, 2.5, 3]);
+  const ref = (pop * users * trips) / 7;
+  return {
+    q: `How many ride-hailing trips (cabs and autos) happen in ${c.n} each day?`, unit: "trips a day", ref,
+    assume: [["Population", fmtBig(pop)], ["Regular ride-hailing users", fmtPct(users, 0)], ["Trips per user per week", trips]],
+    steps: [`Users = ${fmtBig(pop)} × ${fmtPct(users, 0)} ≈ ${fmtBig(pop * users)}.`, `Trips = users × ${trips} ÷ 7 ≈ ${fmtBig(ref)} a day.`],
+    tip: "Segment users by income or by commute vs occasional use for a stronger answer.",
+  };
+};
+
+const tplRiders = (rng) => {
+  const c = pick(rng, CITIES.filter((x) => x.pop >= 40));
+  const hh = (c.pop * 1e5) / c.hh, qc = pick(rng, [0.15, 0.2, 0.25, 0.3]), ow = pick(rng, [1.5, 2, 3]), share = pick(rng, [0.3, 0.4, 0.5]), per = pick(rng, [16, 20, 24]);
+  const orders = ((hh * qc * ow) / 7) * share, ref = (orders / per) * 1.4;
+  return {
+    q: `How many delivery riders does a quick-commerce company need in ${c.n}?`, unit: "riders", ref,
+    assume: [["Households", fmtBig(hh)], ["Households using quick commerce", fmtPct(qc, 0)], ["Orders per household per week", ow], ["Company's share", fmtPct(share, 0)], ["Orders per rider per day", per], ["Peak and absence buffer", "1.4×"]],
+    steps: [`Company orders a day = ${fmtBig(hh)} × ${fmtPct(qc, 0)} × ${ow} ÷ 7 × ${fmtPct(share, 0)} ≈ ${fmtBig(orders)}.`, `Riders = ${fmtBig(orders)} ÷ ${per} × 1.4 ≈ ${fmtIN(Math.round(ref), 0)}.`],
+    tip: "Plan for peaks, not averages; evening peaks can be twice the average hourly rate.",
+  };
+};
+
+const tplApiBill = (rng) => {
+  const chats = pick(rng, [2, 5, 10, 20, 50]) * 1e5, calls = pick(rng, [2, 3, 4]), inTok = pick(rng, [1500, 3000, 6000]), outTok = pick(rng, [300, 500, 800]);
+  const inPrice = pick(rng, [0.25, 1, 3]), outPrice = inPrice * pick(rng, [4, 5]), cache = pick(rng, [0, 0.5]), fx = 92;
+  const inCost = ((chats * calls * inTok * (1 - cache * 0.9)) / 1e6) * inPrice, outCost = ((chats * calls * outTok) / 1e6) * outPrice;
+  const ref = (inCost + outCost) * fx;
+  return {
+    q: `A support bot handles ${fmtBig(chats)} chats a month with ${calls} model calls per chat (~${fmtIN(inTok, 0)} input and ${outTok} output tokens per call). Prices are $${inPrice} and $${outPrice} per million input and output tokens${cache ? ", and half the input is served from cache at 90% off" : ""}. What is the monthly model bill in rupees at ₹92/$?`,
+    unit: "a month", money: true, ref,
+    assume: [["Calls a month", fmtBig(chats * calls)], ["Input tokens a month", fmtIntl(chats * calls * inTok)], ["Output tokens a month", fmtIntl(chats * calls * outTok)], ["Cached input", cache ? "50% at 10% of price" : "none"]],
+    steps: [`Input: ${fmtIntl(chats * calls * inTok)} tokens${cache ? " (effective 55% after caching)" : ""} × $${inPrice}/M ≈ $${fmtIN(inCost, 0)}.`, `Output: ${fmtIntl(chats * calls * outTok)} tokens × $${outPrice}/M ≈ $${fmtIN(outCost, 0)}.`, `Total ≈ $${fmtIN(inCost + outCost, 0)} × 92 ≈ ₹${fmtBig(ref)} a month.`],
+    tip: "Then divide by resolved chats: cost per resolution is the number executives care about.",
+  };
+};
+
+export const GUESS = {
+  cars: tplCars, chai: tplChai, pumps: tplPumps, chargers: tplChargers, flights: tplFlights, outlet: tplOutlet,
+  lpg: tplLpg, diapers: tplDiapers, helmets: tplHelmets, phones: tplPhones, gpus: tplGpus, power: tplPower,
+  rides: tplRides, riders: tplRiders, apibill: tplApiBill,
+};
+
+export function guessItem(rng, key) {
+  const k = key && GUESS[key] ? key : pick(rng, Object.keys(GUESS));
+  return { gen: k, ...GUESS[k](rng) };
+}
+
+/** Score an estimate against a reference by how many times off it is. */
+export function scoreGuess(you, ref) {
+  if (!(you > 0) || !(ref > 0)) return null;
+  const r = Math.max(you / ref, ref / you);
+  if (r <= 1.25) return { ratio: r, label: "Bullseye", xp: 30 };
+  if (r <= 2) return { ratio: r, label: "Close", xp: 20 };
+  if (r <= 4) return { ratio: r, label: "Ballpark", xp: 10 };
+  return { ratio: r, label: "Rethink the drivers", xp: 5 };
+}

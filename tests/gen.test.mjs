@@ -1,0 +1,107 @@
+// Run: node --test tests/
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MATH, PMGEN, drillItem, drillTopics, guessItem, GUESS, scoreGuess, sigmaLevel } from "../js/gen.js";
+import { rngFrom, parseNum, fmtBig, fmtIN, fmtIntl } from "../js/core.js";
+
+const BAD = /NaN|undefined|Infinity|null|\[object|\d\.\d{4,}/;
+
+function checkItem(it, name) {
+  assert.ok(it.q && typeof it.q === "string", `${name}: question text`);
+  assert.ok(!BAD.test(it.q), `${name}: bad token in question: ${it.q}`);
+  assert.ok(Array.isArray(it.opts) && it.opts.length >= 3, `${name}: at least 3 options`);
+  assert.equal(new Set(it.opts).size, it.opts.length, `${name}: options unique: ${it.opts}`);
+  assert.ok(it.ans >= 0 && it.ans < it.opts.length, `${name}: answer index`);
+  for (const o of it.opts) assert.ok(!BAD.test(o), `${name}: bad option ${o}`);
+  assert.ok(Array.isArray(it.steps) && it.steps.length > 0, `${name}: worked steps`);
+  for (const s of it.steps) assert.ok(!BAD.test(s), `${name}: bad step ${s}`);
+  assert.ok(it.topic, `${name}: topic`);
+}
+
+test("every case-maths generator produces valid questions", () => {
+  for (const [name, g] of Object.entries(MATH)) {
+    const rng = rngFrom("math-" + name);
+    for (let i = 0; i < 1500; i++) checkItem(g(rng), name);
+  }
+});
+
+test("every PM/Six Sigma generator produces valid questions", () => {
+  for (const [name, g] of Object.entries(PMGEN)) {
+    const rng = rngFrom("pm-" + name);
+    for (let i = 0; i < 1500; i++) checkItem(g(rng), name);
+  }
+});
+
+test("drill topics cover every generator", () => {
+  for (const set of ["math", "pm"]) {
+    const topics = drillTopics(set);
+    const all = Object.values(topics).flat();
+    const gens = set === "math" ? MATH : PMGEN;
+    assert.deepEqual(new Set(all), new Set(Object.keys(gens)));
+    for (const t of Object.keys(topics)) {
+      const rng = rngFrom(set + t);
+      for (let i = 0; i < 50; i++) assert.equal(drillItem(set, rng, t).topic, t);
+    }
+  }
+});
+
+test("EVM maths is right on a known example", () => {
+  // Spot-check the formulas through the steps text.
+  const rng = rngFrom("evm-check");
+  for (let i = 0; i < 200; i++) {
+    const it = PMGEN.evm(rng);
+    const m = it.q.match(/₹(\d+) crore\. By now the plan was (\d+)% complete; the work is actually (\d+)% complete and ₹([\d.,]+) crore/);
+    assert.ok(m, it.q);
+    const BAC = +m[1], pl = +m[2] / 100, ap = +m[3] / 100, AC = parseFloat(m[4].replace(/,/g, ""));
+    assert.ok(AC < BAC, "AC below BAC so TCPI is defined");
+    const metric = it.q.match(/What is the (\w+)\?/)[1];
+    const EV = BAC * ap, PV = BAC * pl, CPI = EV / AC;
+    const expect = { CPI, SPI: EV / PV, TCPI: (BAC - EV) / (BAC - AC) }[metric];
+    if (expect !== undefined) assert.equal(it.opts[it.ans], String(Number(expect.toFixed(2))));
+  }
+});
+
+test("sigma level conversion matches the standard table", () => {
+  assert.ok(Math.abs(sigmaLevel(3.4) - 6) < 0.05);
+  assert.ok(Math.abs(sigmaLevel(233) - 5) < 0.05);
+  assert.ok(Math.abs(sigmaLevel(6210) - 4) < 0.05);
+  assert.ok(Math.abs(sigmaLevel(66807) - 3) < 0.05);
+  assert.ok(Math.abs(sigmaLevel(308538) - 2) < 0.05);
+});
+
+test("guesstimate templates produce finite, positive answers with steps", () => {
+  for (const key of Object.keys(GUESS)) {
+    const rng = rngFrom("g-" + key);
+    for (let i = 0; i < 400; i++) {
+      const g = guessItem(rng, key);
+      assert.ok(g.ref > 0 && isFinite(g.ref), `${key}: ref ${g.ref}`);
+      assert.ok(!BAD.test(g.q), `${key}: q ${g.q}`);
+      for (const [k, v] of g.assume) assert.ok(!BAD.test(String(k) + String(v)), `${key}: assume ${k} ${v}`);
+      for (const s of g.steps) assert.ok(!BAD.test(s), `${key}: step ${s}`);
+      assert.ok(g.unit && g.tip, `${key}: unit and tip`);
+    }
+  }
+});
+
+test("guess scoring bands", () => {
+  assert.equal(scoreGuess(100, 100).label, "Bullseye");
+  assert.equal(scoreGuess(180, 100).label, "Close");
+  assert.equal(scoreGuess(30, 100).label, "Ballpark");
+  assert.equal(scoreGuess(1, 100).label, "Rethink the drivers");
+  assert.equal(scoreGuess(0, 100), null);
+});
+
+test("number parsing and formatting", () => {
+  assert.equal(parseNum("14 lakh"), 1.4e6);
+  assert.equal(parseNum("1.4M"), 1.4e6);
+  assert.equal(parseNum("2,50,000"), 250000);
+  assert.equal(parseNum("3e6"), 3e6);
+  assert.equal(parseNum("₹16,000 crore"), 1.6e11);
+  assert.equal(parseNum("about 8 lakh"), 8e5);
+  assert.equal(parseNum("eight"), null);
+  assert.equal(fmtBig(800000), "8 lakh");
+  assert.equal(fmtBig(1.2e7), "1.2 crore");
+  assert.equal(fmtBig(1.6e11), "16,000 crore");
+  assert.equal(fmtIN(1234567.8), "12,34,567.8");
+  assert.equal(fmtIntl(3.4e9), "3.4B");
+});

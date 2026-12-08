@@ -1,0 +1,328 @@
+// Progress, XP, levels, streaks, spaced repetition and badges.
+// Everything lives in this browser's localStorage (export/import in "Me").
+import { dayKey, daysBetween } from "./core.js";
+
+const KEY = "psai.v1";
+const DAY = 86400000;
+export const INTERVALS = [0, 1, 3, 7, 16, 35]; // days per Leitner box (box 0 = 10 minutes)
+export const LEVELS = [0, 100, 250, 500, 900, 1500, 2300, 3400, 4800, 6500, 8500, 11000, 14000, 17500, 21500, 26000];
+export const TITLES = ["Intern", "Business Analyst", "Senior Analyst", "Associate", "Consultant", "Senior Consultant",
+  "Engagement Manager", "Associate Partner", "Partner", "Senior Partner", "Managing Partner"];
+const STREAK_XP = 20; // XP needed in a day for it to count toward the streak
+
+function fresh() {
+  return {
+    v: 1, created: Date.now(), xp: 0, days: {},
+    streak: { cur: 0, best: 0, last: null, freezes: 0 },
+    cards: {}, cases: {}, guesses: {}, guessHits: 0,
+    drills: { n: 0, ok: 0, best: {}, sprints: 0 }, quiz: { n: 0, ok: 0 },
+    daily: {}, drops: {}, news: {}, badges: {}, custom: [],
+    settings: { goal: 60, theme: "auto", newPerDay: 15 },
+  };
+}
+
+function merge(base, obj) {
+  for (const k of Object.keys(obj || {})) {
+    const a = base[k], b = obj[k];
+    if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) base[k] = { ...a, ...b };
+    else base[k] = b;
+  }
+  return base;
+}
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return merge(fresh(), JSON.parse(raw));
+  } catch { /* private mode or corrupt data: start fresh */ }
+  return fresh();
+}
+
+let S = load();
+let LIB = null;
+const listeners = new Set();
+let timer = null;
+
+export const state = () => S;
+export const setLibrary = (lib) => { LIB = lib; };
+export const onChange = (fn) => listeners.add(fn);
+const emit = (e) => listeners.forEach((fn) => fn(e));
+
+export function save() {
+  clearTimeout(timer);
+  timer = setTimeout(saveNow, 120);
+}
+export function saveNow() {
+  clearTimeout(timer);
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage full or blocked */ }
+}
+
+export function today() {
+  const k = dayKey();
+  if (!S.days[k]) S.days[k] = { xp: 0, n: 0, ok: 0, nw: 0, news: 0 };
+  return S.days[k];
+}
+
+// ---------- levels & XP ----------
+export function levelInfo(xp = S.xp) {
+  let i = 0;
+  while (i + 1 < LEVELS.length && xp >= LEVELS[i + 1]) i++;
+  let level = i + 1, floor = LEVELS[i], next = LEVELS[i + 1];
+  if (i === LEVELS.length - 1) {
+    const extra = Math.floor((xp - LEVELS[i]) / 6000);
+    level += extra; floor = LEVELS[i] + extra * 6000; next = floor + 6000;
+  }
+  const base = TITLES[Math.min(level - 1, TITLES.length - 1)];
+  const title = level > TITLES.length ? `${base} ${level - TITLES.length + 1}` : base;
+  return { level, title, floor, next, into: xp - floor, span: next - floor };
+}
+
+export function award(amount, why = "") {
+  if (!amount) return;
+  const before = levelInfo().level;
+  S.xp += amount;
+  today().xp += amount;
+  touchStreak();
+  const li = levelInfo();
+  save();
+  emit({ type: "xp", amount, why, levelUp: li.level > before ? li : null });
+  checkBadges();
+}
+
+// ---------- streaks ----------
+function touchStreak() {
+  const k = dayKey();
+  const t = S.days[k];
+  const st = S.streak;
+  if (!t || t.xp < STREAK_XP || st.last === k) return;
+  const gap = st.last ? daysBetween(st.last, k) : null;
+  if (gap === 1) st.cur += 1;
+  else if (gap === 2 && st.freezes > 0) { st.freezes -= 1; st.cur += 1; }
+  else st.cur = 1;
+  st.last = k;
+  st.best = Math.max(st.best, st.cur);
+  if (st.cur % 7 === 0) st.freezes = Math.min(2, st.freezes + 1);
+  emit({ type: "streak", cur: st.cur });
+}
+
+/** Streak to display right now (0 if it has lapsed beyond repair). */
+export function streakNow() {
+  const st = S.streak;
+  if (!st.last) return 0;
+  const gap = daysBetween(st.last, dayKey());
+  if (gap <= 1) return st.cur;
+  if (gap === 2 && st.freezes > 0) return st.cur;
+  return 0;
+}
+export const streakSafeToday = () => S.streak.last === dayKey();
+
+// ---------- spaced repetition ----------
+export const boxOf = (id) => (S.cards[id] ? S.cards[id].b : -1);
+
+export function nextIntervalLabel(id, grade) {
+  const b = boxOf(id);
+  if (grade === "again") return "10 min";
+  if (grade === "hard") { const d = Math.max(0.5, INTERVALS[Math.max(1, b)] * 0.5); return d < 1 ? "12 h" : `${d} d`; }
+  const nb = Math.min(5, Math.max(0, b) + 1);
+  return `${INTERVALS[nb]} d`;
+}
+
+export function rate(id, grade) {
+  const now = Date.now();
+  const isNew = !S.cards[id];
+  const c = S.cards[id] || { b: 0, d: 0, s: 0, ok: 0, ko: 0 };
+  if (grade === "again") { c.b = 0; c.d = now + 10 * 60000; c.ko++; }
+  else if (grade === "hard") { c.b = Math.max(1, c.b); c.d = now + Math.max(0.5, INTERVALS[c.b] * 0.5) * DAY; c.ok++; }
+  else { c.b = Math.min(5, c.b + 1); c.d = now + INTERVALS[c.b] * DAY; c.ok++; }
+  c.s++; c.t = now;
+  S.cards[id] = c;
+  const t = today();
+  t.n++;
+  if (grade !== "again") t.ok++;
+  if (isNew) t.nw++;
+  award(grade === "good" ? 5 : grade === "hard" ? 3 : 1, "card");
+  return c;
+}
+
+export function dueIds(ids) {
+  const now = Date.now();
+  return ids.filter((id) => S.cards[id] && S.cards[id].d <= now).sort((a, b) => S.cards[a].d - S.cards[b].d);
+}
+export const newIds = (ids) => ids.filter((id) => !S.cards[id]);
+export const newLeftToday = () => Math.max(0, S.settings.newPerDay - (S.days[dayKey()]?.nw || 0));
+
+export function mastery(ids) {
+  let m = 0, l = 0, n = 0;
+  for (const id of ids) {
+    const c = S.cards[id];
+    if (!c) n++;
+    else if (c.b >= 4) m++;
+    else l++;
+  }
+  return { m, l, n, total: ids.length };
+}
+
+// ---------- answers, cases, guesses, drills ----------
+export function recordAnswer(correct, { cardId = null, lvl = 1, kind = "quiz" } = {}) {
+  const now = Date.now();
+  const t = today();
+  t.n++;
+  if (correct) t.ok++;
+  S.quiz.n++;
+  if (correct) S.quiz.ok++;
+  if (cardId) {
+    const c = S.cards[cardId];
+    if (correct) {
+      if (!c) { S.cards[cardId] = { b: 1, d: now + DAY, s: 1, ok: 1, ko: 0, t: now }; t.nw++; }
+      else if (c.d <= now) { c.b = Math.min(5, c.b + 1); c.d = now + INTERVALS[c.b] * DAY; c.ok++; c.s++; c.t = now; }
+    } else {
+      const cc = c || { b: 0, s: 0, ok: 0, ko: 0 };
+      cc.b = 0; cc.d = now + 10 * 60000; cc.ko++; cc.s++; cc.t = now;
+      S.cards[cardId] = cc;
+    }
+  }
+  award(correct ? (lvl >= 3 ? 15 : 10) : 2, kind);
+}
+
+export function recordDrill(correct) {
+  S.drills.n++;
+  if (correct) S.drills.ok++;
+  const t = today();
+  t.n++;
+  if (correct) t.ok++;
+  award(correct ? 6 : 1, "drill");
+}
+
+export function recordDrillSprint(set, score, secs) {
+  S.drills.sprints = (S.drills.sprints || 0) + 1;
+  const b = S.drills.best[set];
+  const isBest = !b || score > b.score || (score === b.score && secs < b.secs);
+  if (isBest) S.drills.best[set] = { score, secs, t: Date.now() };
+  if (score >= 8) award(20, "sprint");
+  else save();
+  return isBest;
+}
+
+export function recordCase(id, rating) {
+  const prev = S.cases[id];
+  S.cases[id] = { r: rating, t: Date.now(), n: (prev?.n || 0) + 1 };
+  award({ 3: 40, 2: 25, 1: 10 }[rating] || 10, "case");
+}
+
+export function recordGuess(id, ratio, xp) {
+  const g = S.guesses[id] || { n: 0, best: null };
+  g.n++;
+  g.best = g.best ? Math.min(g.best, ratio) : ratio;
+  g.t = Date.now();
+  S.guesses[id] = g;
+  if (ratio <= 2) S.guessHits = (S.guessHits || 0) + 1;
+  award(xp, "guess");
+}
+
+export function recordDaily(score) {
+  const k = dayKey();
+  if (S.daily[k]) return false;
+  S.daily[k] = { score, t: Date.now() };
+  award(50, "daily");
+  return true;
+}
+
+export function recordDrop(id) {
+  if (S.drops[id]) return false;
+  S.drops[id] = Date.now();
+  award(30, "drop");
+  return true;
+}
+
+export function markNews(h) {
+  if (!h || S.news[h]) return;
+  S.news[h] = Date.now();
+  const keys = Object.keys(S.news);
+  if (keys.length > 600) keys.sort((a, b) => S.news[a] - S.news[b]).slice(0, keys.length - 500).forEach((k) => delete S.news[k]);
+  const t = today();
+  t.news = (t.news || 0) + 1;
+  if (t.news <= 5) award(2, "news");
+  else save();
+}
+
+export function addCustom(card) {
+  if (S.custom.some((c) => c.id === card.id)) return false;
+  S.custom.push({ ...card, added: Date.now() });
+  save();
+  emit({ type: "custom" });
+  return true;
+}
+
+// ---------- badges ----------
+const reviews = (s) => Object.values(s.cards).reduce((a, c) => a + (c.s || 0), 0);
+const mastered = (s) => Object.values(s.cards).filter((c) => c.b >= 4).length;
+function catShare(s, lib, track, cats) {
+  if (!lib) return 0;
+  const ids = lib.cards.filter((c) => c.track === track && cats.includes(c.cat)).map((c) => c.id);
+  if (!ids.length) return 0;
+  return ids.filter((id) => s.cards[id] && s.cards[id].b >= 4).length / ids.length;
+}
+function trackShare(s, lib, track) {
+  if (!lib) return 0;
+  const ids = lib.cards.filter((c) => c.track === track).map((c) => c.id);
+  return ids.filter((id) => s.cards[id] && s.cards[id].b >= 4).length / Math.max(1, ids.length);
+}
+
+export const BADGES = [
+  { id: "first", name: "First steps", desc: "Earn your first 10 XP", test: (s) => s.xp >= 10 },
+  { id: "cards50", name: "Card shark", desc: "Review 50 cards", test: (s) => reviews(s) >= 50 },
+  { id: "cards500", name: "Deck master", desc: "Review 500 cards", test: (s) => reviews(s) >= 500 },
+  { id: "master25", name: "Locked in", desc: "Master 25 cards", test: (s) => mastered(s) >= 25 },
+  { id: "master150", name: "Walking glossary", desc: "Master 150 cards", test: (s) => mastered(s) >= 150 },
+  { id: "streak3", name: "Warming up", desc: "Reach a 3-day streak", test: (s) => s.streak.best >= 3 },
+  { id: "streak7", name: "Full week", desc: "Reach a 7-day streak", test: (s) => s.streak.best >= 7 },
+  { id: "streak30", name: "Habit formed", desc: "Reach a 30-day streak", test: (s) => s.streak.best >= 30 },
+  { id: "daily5", name: "Daily regular", desc: "Finish 5 daily challenges", test: (s) => Object.keys(s.daily).length >= 5 },
+  { id: "drops10", name: "Drop collector", desc: "Collect 10 drops", test: (s) => Object.keys(s.drops).length >= 10 },
+  { id: "case1", name: "First case", desc: "Complete a case", test: (s) => Object.keys(s.cases).length >= 1 },
+  { id: "case10", name: "Case cracker", desc: "Complete 10 different cases", test: (s) => Object.keys(s.cases).length >= 10 },
+  { id: "guess10", name: "Fermi brain", desc: "Land 10 guesstimates within 2×", test: (s) => (s.guessHits || 0) >= 10 },
+  { id: "math50", name: "Mental maths", desc: "Get 50 drill questions right", test: (s) => s.drills.ok >= 50 },
+  { id: "news25", name: "Plugged in", desc: "Read 25 headlines", test: (s) => Object.keys(s.news).length >= 25 },
+  { id: "agents", name: "Agent architect", desc: "Master 80% of Agents & Patterns", test: (s, l) => catShare(s, l, "ai", ["Agents & Patterns"]) >= 0.8 },
+  { id: "belt", name: "Black belt", desc: "Master 80% of the Six Sigma cards", test: (s, l) => catShare(s, l, "pm", ["Six Sigma: DMAIC & Tools", "Six Sigma: Statistics"]) >= 0.8 },
+  { id: "scrum", name: "Scrum master", desc: "Master 80% of Agile & Scrum", test: (s, l) => catShare(s, l, "pm", ["Agile & Scrum"]) >= 0.8 },
+  { id: "numbers", name: "Fingertip facts", desc: "Master every fingertip number", test: (s, l) => catShare(s, l, "consult", ["Fingertip Numbers"]) >= 1 },
+  { id: "level5", name: "Consultant", desc: "Reach level 5", test: (s) => levelInfo(s.xp).level >= 5 },
+  { id: "polymath", name: "Polymath", desc: "Master half of every track", test: (s, l) => ["ai", "consult", "pm"].every((t) => trackShare(s, l, t) >= 0.5) },
+];
+
+export function checkBadges() {
+  for (const b of BADGES) {
+    if (S.badges[b.id]) continue;
+    let ok = false;
+    try { ok = b.test(S, LIB); } catch { ok = false; }
+    if (ok) {
+      S.badges[b.id] = Date.now();
+      S.xp += 25;
+      today().xp += 25;
+      save();
+      emit({ type: "badge", badge: b });
+    }
+  }
+}
+
+// ---------- settings & data ----------
+export function setSetting(k, v) {
+  S.settings[k] = v;
+  save();
+  emit({ type: "settings" });
+}
+export const exportData = () => JSON.stringify(S);
+export function importData(text) {
+  const obj = JSON.parse(text);
+  if (!obj || typeof obj !== "object" || typeof obj.xp !== "number" || !obj.cards) throw new Error("This file isn't a Project Strategy AI progress export.");
+  S = merge(fresh(), obj);
+  saveNow();
+  emit({ type: "reset" });
+}
+export function resetAll() {
+  S = fresh();
+  saveNow();
+  emit({ type: "reset" });
+}
