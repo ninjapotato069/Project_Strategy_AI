@@ -130,6 +130,17 @@ export function daysBetween(a, b) {
   return Math.round((new Date(y2, m2 - 1, d2) - new Date(y1, m1 - 1, d1)) / 86400000);
 }
 
+/** Compare dotted versions ("1.10.0" > "1.9.2"); non-numeric parts count as 0. */
+export function cmpVer(a, b) {
+  const pa = String(a ?? "").split(/[.\-+]/).map((x) => parseInt(x, 10) || 0);
+  const pb = String(b ?? "").split(/[.\-+]/).map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0, y = pb[i] || 0;
+    if (x !== y) return x > y ? 1 : -1;
+  }
+  return 0;
+}
+
 /** Text -> masked text: hides the term (and aliases) inside a definition. */
 export function maskTerms(text, names) {
   let out = text;

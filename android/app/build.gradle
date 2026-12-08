@@ -1,0 +1,50 @@
+plugins {
+    id "com.android.application"
+}
+
+// The signing key is committed encrypted (keystore/release.p12). CI signs only when the
+// ANDROID_KEYSTORE_PASSWORD secret is set; otherwise this builds an unsigned APK.
+def keystorePassword = System.getenv("PSAI_KEYSTORE_PASSWORD")
+
+android {
+    namespace = "io.github.ninjapotato069.psai"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "io.github.ninjapotato069.psai"
+        minSdk = 24
+        targetSdk = 35
+        // bump both for every APK release; installed apps are offered versions with a higher versionCode
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        if (keystorePassword) {
+            release {
+                storeFile = rootProject.file("keystore/release.p12")
+                storeType = "pkcs12"
+                storePassword = keystorePassword
+                keyAlias = "psai"
+                keyPassword = keystorePassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = false
+            if (keystorePassword) signingConfig = signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}

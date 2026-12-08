@@ -3,6 +3,7 @@
 A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, and **PM, Lean and Six Sigma** interviews. It installs on your phone's home screen, works offline, and refreshes four times a day.
 
 **Open the app:** https://ninjapotato069.github.io/Project_Strategy_AI/
+**Android app:** [ProjectStrategyAI.apk](https://ninjapotato069.github.io/Project_Strategy_AI/apk/ProjectStrategyAI.apk) (also on the **Me** tab)
 
 <p>
   <img src="docs/today.png" width="250" alt="Today screen: daily XP run chart, review queue, daily challenge and the latest drop">
@@ -38,9 +39,20 @@ A GitHub Action runs at about 06:40, 12:40, 18:40 and 22:40 IST. It:
 
 **Optional:** add a repository secret named `ANTHROPIC_API_KEY` and new buzzwords get short definitions written automatically. It uses Claude Haiku by default; set a repository variable `ANTHROPIC_MODEL` to change the model.
 
+## Android app
+
+Download the APK on your phone, open it from your downloads, and allow installs from your browser when Android asks. The app is a thin shell around the live site, so new content and features arrive without reinstalling, and it works offline after the first launch. It keeps its own progress, separate from the browser: use **Export** and **Import** on the **Me** tab to move progress between them.
+
+## Updates and your progress
+
+- **New versions:** when the app's code or styling changes, bump `version` and `notes` in `version.json`. The deploy stamps `sw.js` with the version and a hash of the app files, so open apps show "Version X is ready" and switch only when you tap **Update**. The four daily data refreshes never trigger the prompt.
+- **Android updates:** bump `versionCode` and `versionName` in `android/app/build.gradle`. The *Android app* workflow builds the APK; installed apps are offered it, and it installs over the old one because it's signed with the same key.
+- **Signing key:** `android/keystore/release.p12`, encrypted; its password is not in the repository. Add the password as the repository secret `ANDROID_KEYSTORE_PASSWORD` and the workflow signs and publishes APKs itself. Without it, the workflow leaves an unsigned build on a draft release for signing.
+- **Progress safety:** progress lives on the device (localStorage, with a copy in IndexedDB), is saved whenever the app goes to the background, and is backed up once a day and before every update, import, reset or restore (**Me → Automatic backups**, with one-tap restore). New versions only ever add to saved data (`migrate()` in `js/store.js`).
+
 ## Gamification
 
-XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), a daily challenge, four drops a day, and 21 badges. Progress is stored in your browser; export or import it from **Me**.
+XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), a daily challenge, four drops a day, and 21 badges.
 
 ## Add or edit content
 
@@ -51,11 +63,11 @@ Edit the Markdown files in `content/`. The format is described at the top of `sc
 ```bash
 python3 scripts/build_content.py
 python3 -m http.server 8000          # then open http://localhost:8000
-node --test tests/gen.test.mjs
+node --test tests/*.test.mjs
 python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
-No build step and no dependencies beyond Python 3 and Node. Fonts: IBM Plex and Kalam (SIL Open Font License).
+No build step and no dependencies beyond Python 3 and Node for the web app; the Android project in `android/` builds with Gradle 8.11 and JDK 17 (`gradle -p android assembleRelease`). Fonts: IBM Plex and Kalam (SIL Open Font License).
 
 ## Notes
 

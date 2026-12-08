@@ -3,8 +3,9 @@ import * as St from "./store.js";
 import { drillItem, drillTopics, guessItem, GUESS, scoreGuess } from "./gen.js";
 import {
   rngFrom, pick, sample, shuffle, dayKey, addDays, fmtBig, fmtIntl, fmtBoth, fmtIN, trimNum,
-  parseNum, maskTerms, firstSentence,
+  parseNum, maskTerms, firstSentence, cmpVer,
 } from "./core.js";
+import { initUpdates, onUpdate, updates, check, applyUpdate, apkUpdate, android } from "./update.js";
 
 const REPO = "https://github.com/ninjapotato069/Project_Strategy_AI";
 const $view = document.getElementById("view");
@@ -160,6 +161,67 @@ function applyTheme() {
   const dark = pref === "dark" || (pref === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#121820" : "#f1f5ef");
+  try { window.PSAIAndroid?.setDark(dark); } catch { /* older app build */ }
+}
+
+// ---------------------------------------------------------------- updates
+const LATER = new Set(); // banners dismissed for this session
+const apkHref = (l) => `${l.apk}?v=${l.versionCode}`;
+const fmtStamp = (at) => new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+function renderUpdateBar() {
+  const U = updates();
+  const apk = apkUpdate();
+  let html = "";
+  if (U.ready && !LATER.has("web")) {
+    const v = U.latest?.version && U.latest.version !== U.current?.version ? `Version ${esc(U.latest.version)} is ready.` : "A new version is ready.";
+    const notes = U.latest?.notes?.length ? `<details><summary>What's new</summary><ul>${U.latest.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : "";
+    html = `<div class="updbar-msg"><b>${v}</b> Your progress stays as it is.${notes}</div>
+      <div class="updbar-act"><button class="btn sm ghost" data-act="update-later" data-k="web">Later</button><button class="btn sm hl" data-act="update">Update</button></div>`;
+  } else if (apk && !LATER.has("apk")) {
+    html = `<div class="updbar-msg"><b>Android app ${esc(apk.versionName)} is available.</b> It installs over this one and keeps your progress.</div>
+      <div class="updbar-act"><button class="btn sm ghost" data-act="update-later" data-k="apk">Later</button><a class="btn sm hl" href="${esc(apkHref(apk))}">Download</a></div>`;
+  }
+  let bar = document.getElementById("updbar");
+  document.body.classList.toggle("has-updbar", !!html);
+  if (!html) { bar?.remove(); return; }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "updbar";
+    bar.className = "updbar";
+    bar.setAttribute("role", "status");
+    document.body.appendChild(bar);
+  }
+  bar.innerHTML = `<div class="updbar-in">${html}</div>`;
+  // keep toasts and the end of the page clear of the banner, whatever its height
+  const fit = () => document.body.style.setProperty("--updbar-h", `${bar.offsetHeight}px`);
+  fit();
+  bar.querySelector("details")?.addEventListener("toggle", fit);
+}
+
+function updateBlock() {
+  const U = updates();
+  const a = android();
+  const cur = U.current?.version || U.latest?.version || "–";
+  const build = U.current?.build && U.current.build !== "dev" ? ` <span class="small">build ${esc(U.current.build.slice(0, 7))}</span>` : "";
+  const latest = U.latest?.version;
+  let status = "You're on the latest version.";
+  if (U.ready) status = `${latest && latest !== U.current?.version ? `Version ${esc(latest)}` : "A new version"} is ready. Update to switch; your progress stays as it is.`;
+  else if (!U.sw) status = "New versions load the next time you open the app.";
+  else if (latest && U.current && cmpVer(latest, U.current.version) > 0) status = `Version ${esc(latest)} is downloading in the background.`;
+  const apk = apkUpdate(), pub = U.latest?.android;
+  let appLine = "";
+  if (a) appLine = `<p class="small">Android app ${esc(a.name)}${apk ? `. Version ${esc(apk.versionName)} is out: <a href="${esc(apkHref(apk))}">download it</a> and install it over this one.` : "."}</p>`;
+  else if (pub) appLine = `<p class="small">Prefer an app? <a href="${esc(apkHref(pub))}">Download the Android app</a> (${Math.max(1, Math.round((pub.size || 0) / 1024))} KB). Open it from your downloads and allow installs from your browser if Android asks.</p>`;
+  return `<p class="mt0"><b>Version ${esc(cur)}</b>${build}</p><p class="small">${status}</p>${appLine}
+    <div class="btnrow"><button class="btn ghost" data-act="check-updates">Check for updates</button>${U.ready ? `<button class="btn hl" data-act="update">Update now</button>` : ""}</div>`;
+}
+
+function backupList() {
+  const list = St.backups();
+  if (!list.length) return `<p class="small">No backups yet. One is made as soon as you have progress, then once a day.</p>`;
+  return `<ul class="rows">${list.map((b) => `<li class="row bk-row"><div><b>${esc(b.reason)}</b><div class="row-m">${esc(fmtStamp(b.at))}, ${fmtIN(b.xp || 0, 0)} XP</div></div>
+    <button class="btn sm ghost" data-act="restore" data-at="${b.at}">Restore</button></li>`).join("")}</ul>`;
 }
 
 function renderHeader() {
@@ -913,9 +975,17 @@ function viewMe() {
     <label class="lab" for="set-goal">Daily XP goal</label>${sel("goal", [[30, "30 XP (light)"], [60, "60 XP (steady)"], [100, "100 XP (serious)"], [150, "150 XP (intense)"]]).replace("<select", '<select id="set-goal"')}
     <label class="lab" for="set-new">New cards per day</label>${sel("newPerDay", [[10, "10"], [15, "15"], [25, "25"], [40, "40"]]).replace("<select", '<select id="set-new"')}
     <label class="lab" for="set-theme">Theme</label>${sel("theme", [["auto", "Match my device"], ["light", "Light (case pad)"], ["dark", "Dark (night pad)"]]).replace("<select", '<select id="set-theme"')}
+    <h2>App and updates</h2>
+    <section class="sheet" id="upd-block">${updateBlock()}</section>
     <h2>Your data</h2>
-    <p class="sub">Progress is saved in this browser only. Export it to back up or move to another device.</p>
+    <p class="sub">${android()
+      ? "Progress is saved in this app and carries over to app updates. The browser version keeps its own progress: export it there and import it here to bring it across."
+      : "Progress is saved on this device and carries over to new versions. Export it to keep a copy elsewhere, or to move it to another device or the Android app."}</p>
     <div class="btnrow"><button class="btn ghost" data-act="export">Export progress</button><label class="btn ghost" for="imp">Import progress</label><input id="imp" type="file" accept="application/json,.json" class="sr-only" data-import></div>
+    <details class="bk"><summary>Automatic backups (${St.backups().length})</summary>
+      <p class="small">A copy is kept once a day and before every update, import, reset or restore. The newest 8 stay on this device.</p>
+      ${backupList()}
+    </details>
     <div class="btnrow"><button class="btn ghost" data-act="reset" style="color:var(--red)">Reset all progress</button></div>
     <h2>About</h2>
     <p class="sub">${LIB.cards.length} cards, ${LIB.cases.length} cases, ${LIB.guesses.length} classic guesstimates, ${LIB.questions.length} interview scenarios, plus unlimited generated drills. News, buzz radar and drops refresh four times a day (about 06:40, 12:40, 18:40 and 22:40 IST).${FEED?.updated ? ` Last refresh: ${new Date(FEED.updated).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.` : ""}</p>
@@ -993,17 +1063,44 @@ function onClick(e) {
       break;
     }
     case "export": {
+      const name = `project-strategy-ai-progress-${dayKey()}.json`;
+      const app = android();
+      if (app) { app.bridge.saveFile(name, St.exportData()); break; } // the Android app asks where to save it
       const blob = new Blob([St.exportData()], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `project-strategy-ai-progress-${dayKey()}.json`;
+      a.download = name;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
       break;
     }
     case "reset":
-      if (confirm("Reset all progress, XP, streaks and badges on this device? This can't be undone unless you exported a backup.")) { SESSION = null; St.resetAll(); toast("Progress reset"); }
+      if (confirm("Reset all progress, XP, streaks and badges on this device? A copy is kept under Automatic backups on this tab.")) { SESSION = null; St.resetAll(); toast("Progress reset"); }
       break;
+    case "restore": {
+      const at = Number(el.dataset.at);
+      const b = St.backups().find((x) => x.at === at);
+      if (!b) { toast("That backup is no longer on this device"); break; }
+      if (confirm(`Restore progress from ${fmtStamp(at)} (${fmtIN(b.xp || 0, 0)} XP)? Your current progress is backed up first.`)) {
+        try { SESSION = null; St.restoreBackup(at); toast("Progress restored"); } catch (err) { toast(err.message); }
+      }
+      break;
+    }
+    case "update": applyUpdate(); break;
+    case "update-later": LATER.add(el.dataset.k); renderUpdateBar(); break;
+    case "check-updates": {
+      if (!navigator.onLine) { toast("You're offline: connect to check for updates"); break; }
+      el.disabled = true;
+      el.textContent = "Checking…";
+      check(true).then((U) => {
+        LATER.clear(); // an explicit check brings back any banner dismissed with "Later"
+        renderUpdateBar();
+        if (!U.ready && !apkUpdate()) toast("You're on the latest version");
+        const blk = document.getElementById("upd-block");
+        if (blk) blk.innerHTML = updateBlock();
+      });
+      break;
+    }
     default: break;
   }
 }
@@ -1065,6 +1162,8 @@ function onStore(e) {
     setTimeout(() => toast(`Badge earned: ${e.badge.name} (+25 XP)`, 3400), 800);
   } else if (e.type === "streak") {
     renderHeader();
+  } else if (e.type === "save-failed") {
+    toast("Progress couldn't be saved: this device's storage is full or blocked. Export a copy from the Me tab.", 6000);
   } else if (e.type === "settings" || e.type === "reset") {
     if (e.type === "reset") indexLibrary();
     applyTheme();
@@ -1094,8 +1193,19 @@ async function boot() {
   document.addEventListener("input", onInput);
   document.addEventListener("change", onChangeEvt);
   document.addEventListener("keydown", onKey);
+  // save straight away when the app goes to the background (Android may close it without warning)
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") St.flush(); });
+  window.addEventListener("pagehide", () => St.flush());
+  window.__psaiFlush = () => St.flush(); // called by the Android app when it is paused
   render();
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  St.recover().then((ok) => { if (ok) toast("Progress restored from this device's backup copy", 4000); });
+  if (St.state().xp > 0) St.persist();
+  onUpdate(() => {
+    renderUpdateBar();
+    const blk = document.getElementById("upd-block");
+    if (blk) blk.innerHTML = updateBlock();
+  });
+  initUpdates();
 }
 
 boot();

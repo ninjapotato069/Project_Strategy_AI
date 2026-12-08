@@ -1,0 +1,79 @@
+name: Android app
+
+# Builds the release APK when the Android project changes.
+# With the ANDROID_KEYSTORE_PASSWORD secret set, it signs the APK, publishes it to the site (apk/ and
+# version.json) and redeploys, so installed apps are offered the update. Without the secret, it leaves an
+# unsigned build and Google's apksigner on a draft release (visible only to people who can push) for signing.
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: android-app
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+      OUT: android/app/build/outputs/apk/release
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build the release APK
+        env:
+          PSAI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: gradle --no-daemon --stacktrace -p android assembleRelease
+
+      - name: Publish the signed APK to the site
+        if: env.HAS_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$OUT/app-release.apk"
+          python3 scripts/publish_apk.py "$OUT/app-release.apk"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apk/ version.json
+          git commit -m "Android app $(jq -r .android.versionName version.json): publish signed APK [skip ci]"
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && break
+            sleep 5
+          done
+          gh workflow run refresh.yml --ref main
+
+      - name: Stage the unsigned APK for signing
+        if: env.HAS_KEY != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p dist
+          cp "$OUT/app-release-unsigned.apk" dist/
+          cp "$BT/lib/apksigner.jar" dist/
+          gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.draft and .name == "Android build (unsigned)") | .id' \
+            | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          gh release create "android-build-$GITHUB_RUN_ID" dist/* --draft --target "$GITHUB_SHA" \
+            --title "Android build (unsigned)" \
+            --notes "Unsigned release build of $GITHUB_SHA ($(basename "$BT") build tools), staged for signing. Set the ANDROID_KEYSTORE_PASSWORD secret to sign in CI instead."

@@ -1,8 +1,12 @@
 // Progress, XP, levels, streaks, spaced repetition and badges.
-// Everything lives in this browser's localStorage (export/import in "Me").
+// Progress lives in this device's localStorage, with a mirror in IndexedDB and rolling backups,
+// so it survives app updates: new versions only ever add fields (see migrate()).
 import { dayKey, daysBetween } from "./core.js";
 
 const KEY = "psai.v1";
+const BKEY = "psai.backups";
+const SCHEMA = 1; // bump with a step in MIGRATIONS when the saved shape changes
+const MAX_BACKUPS = 8;
 const DAY = 86400000;
 export const INTERVALS = [0, 1, 3, 7, 16, 35]; // days per Leitner box (box 0 = 10 minutes)
 export const LEVELS = [0, 100, 250, 500, 900, 1500, 2300, 3400, 4800, 6500, 8500, 11000, 14000, 17500, 21500, 26000];
@@ -12,7 +16,7 @@ const STREAK_XP = 20; // XP needed in a day for it to count toward the streak
 
 function fresh() {
   return {
-    v: 1, created: Date.now(), xp: 0, days: {},
+    v: SCHEMA, created: Date.now(), xp: 0, days: {},
     streak: { cur: 0, best: 0, last: null, freezes: 0 },
     cards: {}, cases: {}, guesses: {}, guessHits: 0,
     drills: { n: 0, ok: 0, best: {}, sprints: 0 }, quiz: { n: 0, ok: 0 },
@@ -21,20 +25,45 @@ function fresh() {
   };
 }
 
-function merge(base, obj) {
+const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+
+/** Overlay saved data on today's defaults: saved values win, new defaults fill the gaps, unknown keys are kept. */
+function deepMerge(base, obj) {
   for (const k of Object.keys(obj || {})) {
     const a = base[k], b = obj[k];
-    if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) base[k] = { ...a, ...b };
-    else base[k] = b;
+    if (b === undefined || (b === null && isObj(a))) continue;
+    base[k] = isObj(a) && isObj(b) ? deepMerge({ ...a }, b) : b;
   }
   return base;
 }
 
+// MIGRATIONS[n] turns schema n into n + 1. A migration may reshape data but must never drop progress.
+const MIGRATIONS = {};
+function migrate(obj) {
+  let v = Number(obj.v) || 1;
+  while (v < SCHEMA && MIGRATIONS[v]) { obj = MIGRATIONS[v](obj); v += 1; obj.v = v; }
+  return obj;
+}
+
+const hasProgress = (s) => isObj(s) && (s.xp > 0 || Object.keys(s.cards || {}).length > 0);
+
+/** Parse saved or exported progress; throws if it isn't ours. */
+function revive(text) {
+  const obj = JSON.parse(text);
+  if (!isObj(obj) || typeof obj.xp !== "number" || !isObj(obj.cards)) throw new Error("This file isn't a Project Strategy AI progress export.");
+  return deepMerge(fresh(), migrate(obj));
+}
+
 function load() {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) return merge(fresh(), JSON.parse(raw));
-  } catch { /* private mode or corrupt data: start fresh */ }
+  let raw = null;
+  try { raw = localStorage.getItem(KEY); } catch { return fresh(); } // storage blocked
+  if (raw) {
+    try { return revive(raw); } catch {
+      // corrupt: keep the bad copy for recovery and fall back to the newest backup
+      try { localStorage.setItem(KEY + ".corrupt", raw); } catch { /* ignore */ }
+      for (const b of backups()) { try { return revive(b.data); } catch { /* try the next one */ } }
+    }
+  }
   return fresh();
 }
 
@@ -42,6 +71,7 @@ let S = load();
 let LIB = null;
 const listeners = new Set();
 let timer = null;
+let failed = false;
 
 export const state = () => S;
 export const setLibrary = (lib) => { LIB = lib; };
@@ -52,9 +82,123 @@ export function save() {
   clearTimeout(timer);
   timer = setTimeout(saveNow, 120);
 }
-export function saveNow() {
+export function saveNow(mirrorNow = false) {
   clearTimeout(timer);
-  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage full or blocked */ }
+  const text = JSON.stringify(S);
+  dailyBackup();
+  if (!writeMain(text)) {
+    if (!failed) { failed = true; emit({ type: "save-failed" }); }
+    return false;
+  }
+  failed = false;
+  mirror(text, mirrorNow);
+  return true;
+}
+/** Save immediately, mirror included: call when the app is hidden or about to reload. */
+export const flush = () => saveNow(true);
+
+function writeMain(text) {
+  for (let i = 0; i <= MAX_BACKUPS; i++) {
+    try { localStorage.setItem(KEY, text); return true; } catch {
+      // storage full (the github.io origin is shared with other apps): drop our oldest backup and retry
+      const list = backups();
+      if (!list.length) return false;
+      list.pop();
+      try { if (list.length) localStorage.setItem(BKEY, JSON.stringify(list)); else localStorage.removeItem(BKEY); } catch { return false; }
+    }
+  }
+  return false;
+}
+
+// ---------- backups ----------
+export function backups() {
+  try {
+    const list = JSON.parse(localStorage.getItem(BKEY) || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+function addBackup(reason, data, xp) {
+  const list = backups();
+  if (list[0]?.data === data) return false;
+  list.unshift({ at: Date.now(), reason, xp, data });
+  list.length = Math.min(list.length, MAX_BACKUPS);
+  while (list.length) {
+    try { localStorage.setItem(BKEY, JSON.stringify(list)); return true; } catch { list.pop(); }
+  }
+  return false;
+}
+/** Snapshot the current progress (no-op when there is none or nothing changed). */
+export function backup(reason) {
+  if (!hasProgress(S)) return false;
+  return addBackup(reason, JSON.stringify(S), S.xp);
+}
+/** Once a day, keep the progress as it stood before today's first change. */
+function dailyBackup() {
+  const list = backups();
+  if (list[0] && dayKey(new Date(list[0].at)) === dayKey()) return;
+  try {
+    const prev = localStorage.getItem(KEY);
+    const obj = prev && JSON.parse(prev);
+    if (hasProgress(obj)) addBackup("Daily", prev, obj.xp);
+  } catch { /* nothing to keep */ }
+}
+export function restoreBackup(at) {
+  const b = backups().find((x) => x.at === at);
+  if (!b) throw new Error("That backup is no longer on this device.");
+  const next = revive(b.data);
+  backup("Before restoring a backup");
+  S = next;
+  saveNow(true);
+  emit({ type: "reset" });
+}
+
+// ---------- IndexedDB mirror ----------
+// Other apps on the same github.io origin share localStorage and could clear it; IndexedDB keeps a second copy.
+function idb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") { reject(new Error("IndexedDB unavailable")); return; }
+    const open = indexedDB.open("psai", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("kv");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction("kv", mode);
+      const req = fn(tx.objectStore("kv"));
+      tx.oncomplete = () => { db.close(); resolve(req.result); };
+      tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+let mirrorTimer = null;
+function mirror(text, now) {
+  clearTimeout(mirrorTimer);
+  const write = () => idb("readwrite", (st) => st.put({ text, at: Date.now() }, "state")).catch(() => {});
+  if (now) write(); else mirrorTimer = setTimeout(write, 1500);
+}
+/** If localStorage lost our progress but IndexedDB still has it, bring it back. */
+export async function recover() {
+  if (hasProgress(S)) return false;
+  try {
+    const rec = await idb("readonly", (st) => st.get("state"));
+    const next = rec?.text ? revive(rec.text) : null;
+    if (!hasProgress(next) || hasProgress(S)) return false;
+    S = next;
+    saveNow(true);
+    emit({ type: "reset" });
+    return true;
+  } catch { return false; }
+}
+/** Ask the browser not to evict our storage under pressure (granted silently or not at all in Chrome). */
+export function persist() {
+  try { navigator.storage?.persisted?.().then((p) => p || navigator.storage.persist()).catch(() => {}); } catch { /* unsupported */ }
+}
+
+// keep tabs in step: another tab saved newer progress
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== KEY || !e.newValue) return;
+    try { S = revive(e.newValue); emit({ type: "reset" }); } catch { /* ignore */ }
+  });
 }
 
 export function today() {
@@ -315,14 +459,15 @@ export function setSetting(k, v) {
 }
 export const exportData = () => JSON.stringify(S);
 export function importData(text) {
-  const obj = JSON.parse(text);
-  if (!obj || typeof obj !== "object" || typeof obj.xp !== "number" || !obj.cards) throw new Error("This file isn't a Project Strategy AI progress export.");
-  S = merge(fresh(), obj);
-  saveNow();
+  const next = revive(text); // validate before touching anything
+  backup("Before import");
+  S = next;
+  saveNow(true);
   emit({ type: "reset" });
 }
 export function resetAll() {
+  backup("Before reset");
   S = fresh();
-  saveNow();
+  saveNow(true);
   emit({ type: "reset" });
 }

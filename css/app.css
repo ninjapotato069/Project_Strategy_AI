@@ -348,3 +348,24 @@ hr.rule { border: 0; border-top: 1px solid var(--rule); margin: 18px 0; }
   .tiles { grid-template-columns: repeat(4, 1fr); }
   .flash .term { font-size: 30px; }
 }
+
+/* ---------- updates and backups ---------- */
+.updbar { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 40; padding: 0 12px; pointer-events: none; }
+.updbar-in {
+  pointer-events: auto; max-width: 736px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  background: var(--ink); color: var(--paper-raised); border-radius: 10px; padding: 10px 12px 10px 14px; box-shadow: var(--shadow); font-size: 14px;
+}
+.updbar-msg { flex: 1 1 220px; line-height: 1.4; }
+.updbar-msg b { font-weight: 600; background: var(--hl); color: #1d2430; padding: 0 4px; border-radius: 2px; }
+.updbar details { margin-top: 4px; }
+.updbar summary { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; width: fit-content; }
+.updbar ul { margin: 6px 0 0; padding-left: 18px; }
+.updbar-act { display: flex; gap: 8px; margin-left: auto; }
+.updbar .btn.ghost { color: inherit; border-color: color-mix(in srgb, currentColor 40%, transparent); }
+body.has-updbar main { padding-bottom: calc(96px + var(--updbar-h, 90px) + env(safe-area-inset-bottom)); }
+body.has-updbar .toast { bottom: calc(76px + var(--updbar-h, 90px) + env(safe-area-inset-bottom)); }
+details.bk { margin-top: 12px; }
+details.bk > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 6px 0; }
+.bk-row { display: flex; align-items: center; gap: 10px; }
+.bk-row > div { flex: 1; }
+.bk-row b { font-weight: 600; font-size: 14.5px; }
