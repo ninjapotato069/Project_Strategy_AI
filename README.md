@@ -34,6 +34,8 @@ A GitHub Action runs at about 06:40, 12:40, 18:40 and 22:40 IST. It:
 4. Publishes a new **drop**: 8 cards (trending concepts plus a rotation across all three tracks), one case and one guesstimate.
 5. Commits `data/` and deploys to GitHub Pages.
 
+**One-time setup:** in the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**. Deploys start with the next run.
+
 **Optional:** add a repository secret named `ANTHROPIC_API_KEY` and new buzzwords get short definitions written automatically. It uses Claude Haiku by default; set a repository variable `ANTHROPIC_MODEL` to change the model.
 
 ## Gamification
