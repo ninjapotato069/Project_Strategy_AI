@@ -66,7 +66,7 @@ AI_WORDS = re.compile(
 MODEL_RE = re.compile(
     r"\b(GPT-\d[\w.]*(?:\s(?:mini|nano|pro|Turbo|Codex))?|Claude(?:\s(?:Opus|Sonnet|Haiku|Fable|Mythos))?(?:\s\d(?:\.\d)?)?|"
     r"Gemini(?:\s\d(?:\.\d)?)?(?:\s(?:Pro|Flash|Ultra|Nano|Live|Deep Think))?|Gemma\s?\d[\w]*|Llama\s?\d[\w.]*|"
-    r"Qwen\s?\d[\w.\-]*|DeepSeek[-\s]?(?:V|R)\d[\w.]*|Mistral\s(?:Large|Medium|Small)(?:\s\d[\w.]*)?|Grok[-\s]?\d[\w.]*|"
+    r"Qwen\s?\d[\w.\-]*|DeepSeek[-\s]?[VvRr]\d[\w.]*|Mistral\s(?:Large|Medium|Small)(?:\s\d[\w.]*)?|Grok[-\s]?\d[\w.]*|"
     r"Kimi[-\s]?K\d[\w.]*|GLM-?\d[\w.]*|MiniMax[-\s]?M\d[\w.]*|Phi-\d[\w.]*|Sora\s?\d|Veo\s?\d[\w.]*|Amazon Ergo(?:\s\d(?:\.\d)?)?|"
     r"Nova\s(?:Pro|Lite|Premier|Micro))\b"
 )
@@ -93,7 +93,9 @@ ACRONYM_STOP = set("""AI US UK EU CEO CTO CFO COO CMO API APIS GPU GPUS CPU TPU 
 JS SQL PDF URL HTTP HTTPS AWS IBM AMD TSMC NASA FBI FTC SEC DOJ FDA NHS UN WHO GDP CES WWDC GPT CUDA RAM SSD HBM DRAM AR VR XR EV EVS
 UPI RBI SEBI NPCI IRDAI USA UAE NYC SF LA DC Q1 Q2 Q3 Q4 H1 H2 FY OK ID IDS IP IPS RSS XML JSON CLI SDK SDKS UI UX ASIC FAQ NEW
 AND THE FOR WITH YOU NOT ARE HOW WHY WHAT NOW ITS ALL OUR MY BUT CAN BIG TOP NO II III IV VI VII VIII IX XI XII CO INC LLC LTD
-MCP RAG AGI ASI SOTA PHD MBA MIT UC UCLA ETH KPI KPIS ROI B2B B2C D2C CRM ERP EOD ETA GW MW KW KWH TB GB MB PB FPS UK US""".split())
+MCP RAG AGI ASI SOTA PHD MBA MIT UC UCLA ETH KPI KPIS ROI B2B B2C D2C CRM ERP EOD ETA GW MW KW KWH TB GB MB PB FPS UK US
+HN YC AMA TIL PSA TLDR ICYMI LOL OMG NSA CIA NATO DOD DOE EPA IRS GOP BBC CNN NYT WSJ FT AP NPR NIST ISO IEEE ACM RGB HDR LED
+OLED LCD GPS NFC SMS MMS DNS VPN SSH SSL TLS CDN IOT ARM RISC USD INR EUR GBP JPY CNY ETF ETFS NYSE IPOS SPAC LP GP CTA AWS""".split())
 PHRASE_RE = re.compile(
     r"\b((?:agentic|test-time|inference-time|multi-agent|always-on|long-horizon|on-device|open-weight|sovereign|"
     r"physical|embodied|synthetic|world|reasoning|context|vibe|spec-driven|ai-native)\s[a-z][a-z\-]{3,})\b",
@@ -331,7 +333,8 @@ def emerging_terms(window: list[dict], known: set[str], models: set[str]) -> lis
         rec["items"][it["h"]] = {"t": it["t"], "u": it["u"]}
 
     for it in window:
-        title = f"{it['t']} {(it.get('x') or '')[:200]}"
+        head = re.sub(r"^(Show|Ask|Tell|Launch) HN:\s*", "", it["t"])
+        title = f"{head} {(it.get('x') or '')[:200]}"
         for a in re.findall(r"\b[A-Z][A-Z0-9]{1,5}s?\b", title):
             base = a[:-1] if a.endswith("s") and a[:-1].isupper() else a
             if base in ACRONYM_STOP or len(base) < 2 or base.isdigit() or re.fullmatch(r"[IVXL]+", base):
@@ -418,7 +421,8 @@ def rotate(ids: list[str], ptr: int, k: int, recent: dict, now: float, skip: set
 def round_robin(cards: list[dict]) -> list[str]:
     """Interleave categories so each drop mixes topics: cat1[0], cat2[0], ..., cat1[1], ..."""
     groups: dict[str, list[str]] = {}
-    for c in cards:
+    # umbrella basics (buzz: off) go to the back of each category
+    for c in sorted(cards, key=lambda c: 1 if c.get("nobuzz") else 0):
         groups.setdefault(c["cat"], []).append(c["id"])
     out, i = [], 0
     while any(groups.values()):
