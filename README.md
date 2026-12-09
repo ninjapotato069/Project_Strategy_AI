@@ -1,6 +1,6 @@
 # Project Strategy AI
 
-A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, **PM, Lean and Six Sigma**, and **data and business analysis** interviews, plus a **soft skills** coach with daily practice. It installs on your phone's home screen, works offline, and refreshes four times a day.
+A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, **PM, Lean and Six Sigma**, and **data and business analysis** interviews, plus a **soft skills** coach, **mental strength** training and a private **thinking partner** for what's on your mind. It installs on your phone's home screen, works offline, and refreshes four times a day.
 
 **Open the app:** https://ninjapotato069.github.io/Project_Strategy_AI/
 **Android app:** [ProjectStrategyAI.apk](https://ninjapotato069.github.io/Project_Strategy_AI/apk/ProjectStrategyAI.apk) (also on the **Me** tab)
@@ -16,17 +16,19 @@ A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, *
 | Track | Content |
 |---|---|
 | AI & Agentic | 211 concepts in 13 categories: LLM core, training and alignment, inference, prompting and context, RAG, agents and agentic patterns, MCP and A2A, evals and security, governance (EU AI Act, DPDP Act), AI economics, AI strategy, and 2025–26 buzzwords |
-| Consulting | 14 full cases with worked numbers, 13 classic guesstimates, and 118 toolkit cards: case playbook, firm formats (McKinsey Solve, BCG Casey, Big 4), frameworks, finance and case maths, India and world fingertip numbers, operations and supply chain, energy |
+| Consulting | 14 full cases with worked numbers, 13 classic guesstimates, 92 dated and sourced fingertip numbers (India's people, economy, money, consumers, transport, energy and food; the world; units and rules of thumb), and 118 toolkit cards: case playbook, firm formats (McKinsey Solve, BCG Casey, Big 4), frameworks, finance and case maths, operations and supply chain, energy |
 | PM, Lean & Six Sigma | 191 cards: Lean, DMAIC and tools, Six Sigma statistics, PMP (EVM, CPM, risk, contracts), Scrum, Kanban, SAFe and DevOps, Jira and JQL, programme, portfolio and change management |
 | Data & Business Analysis | 158 concepts in 12 categories: SQL, data modelling and warehousing, BI (Power BI, DAX, Tableau), Python, data platforms, statistics and A/B testing, metrics and KPIs, insurance and financial services, BA practice (BRDs, user stories, UAT), CX and MarTech platforms, governance and quality, GenAI for analytics. Plus 48 interview questions in 7 categories, each with what it tests, a model answer, a likely follow-up, and a prompt for your own example (your notes stay on your device) |
 | Soft Skills | 107 tips in 9 categories: conversation, beating the freeze, listening, speaking and storytelling, workplace communication, feedback and hard conversations, influence and networking, emotional intelligence, presence. Research claims name their study |
+| Mental Strength | 60 techniques in 7 categories: pressure control, thought control, military mindset, the Stoic toolkit, field awareness, pressure-proofing (spotting manipulation and holding your ground), and learning like an expert. Each names the study or source behind it |
 
-Plus 109 scenario questions, and practice that never runs out:
+Plus 143 scenario questions, and practice that never runs out:
 
 - **Case maths sprints:** 13 generators (percentages, CAGR, breakeven, payback, perpetuity, elasticity, unit conversions)
 - **PM and Six Sigma formula sprints:** 16 generators (EVM, PERT, critical path, takt, Little's Law, OEE, DPMO, Cpk, RTY, FMEA, EMV, velocity)
 - **Analytics maths sprints:** 14 generators (funnels, A/B significance, sample size, confidence intervals, z-scores, NPS, DAU/MAU, CLV, persistency, APE)
 - **Improvised guesstimates:** 15 templates (cities, markets, operations, AI infrastructure) with randomised assumptions and a worked driver tree
+- **Numbers sprints:** 10 questions at a time from the fingertip numbers, with plausible wrong answers and the source in the explanation
 - **Speak for 60 seconds:** 40 impromptu topics with a timer, for answering on the spot without freezing
 
 ## Soft skills
@@ -38,14 +40,38 @@ Plus 109 scenario questions, and practice that never runs out:
 
 Guides live in `content/guides.md` and practices in `content/practice.md`.
 
+## Mental strength
+
+**Soft skills → Mental strength.** Built for staying steady under pressure and recovering fast; no technique makes anyone unbeatable.
+
+- **30-day programme:** one drill a day (5 to 15 minutes) in five six-day blocks: steady the body, control your thoughts, think like a soldier, think like a Stoic, sharpen your edge. A new day unlocks each calendar day after you finish the one before, and each day has a reflection question.
+- **Tools:** a breathing pacer (box breathing and cyclic sighing, with optional vibration so you can close your eyes), Kim's game at three levels (the scout and sniper memory drill), a thought record (Ellis's ABC model, taught by the US Army as ATC) and the Army's after-action review. Records stay on your device.
+- **Techniques and quiz:** 60 cards and 34 real-life scenarios. Soft-skills and mental-strength scenarios take turns in the daily challenge.
+
+The cards are in `content/mind.md` and the programme in `content/mind_plan.md`.
+
+## Thoughts
+
+**Today → Thoughts.** Write down a decision, a worry, a plan or a topic, pick what you want (think it through, decide, plan, explain, or challenge me) and send it. The next refresh rationalises it and sends back an insight: the real question, two to four angles, beliefs to test, risks and blind spots, next steps you can tick off, questions to ask, and related cards.
+
+Your thoughts are private even though this repository is public. The app seals each one on your phone with AES-256-GCM before it leaves, using a key made on that device, so the issue it files (titled just "Thought") and the published `data/thoughts.json` hold only scrambled text. Only the refresh, which has the same key as a secret, can open them, and it seals the insight again before publishing it.
+
+**One-time setup:**
+
+1. In the app, open **Thoughts** and tap **Create my key**, then **Copy the key**.
+2. In this repository, open **Settings → Secrets and variables → Actions → New repository secret**, name it `THOUGHTS_KEY` and paste the key. The Thoughts screen shows **connected** after the next refresh.
+3. Optional: with the `ANTHROPIC_API_KEY` secret set, Claude writes each insight (Claude Sonnet by default; set a repository variable `THOUGHTS_MODEL` to change it). Without it you get a structured breakdown for the kind of thought, with related cards. Either way, **Go deeper with Claude** opens the thought in Claude.
+
+The key stays on the device and isn't included in exports, so keep a copy in a password manager to use it on another device (**Already have a key?** on the Thoughts screen). Thoughts sent without the secret wait until it's added.
+
 ## How it refreshes (four times a day)
 
 A GitHub Action runs at about 06:40, 12:40, 18:40 and 22:40 IST. It:
 
-1. Rebuilds the library from `content/*.md`, after turning any words you dropped into cards (see below).
+1. Rebuilds the library from `content/*.md`, after turning any words you dropped into cards, and writes insights on any thoughts you sent (see below).
 2. Pulls AI headlines from Hacker News, Hugging Face daily papers, and lab and media feeds.
 3. Matches headlines against the glossary to build the **buzz radar**: concepts in the news, models, companies, and new terms to look up.
-4. Publishes a new **drop**: 9 cards (trending concepts plus a rotation across all five tracks), led by up to 4 of your new words, plus one case and one guesstimate.
+4. Publishes a new **drop**: 10 cards (trending concepts plus a rotation across all six tracks), led by up to 4 of your new words, plus one case and one guesstimate.
 5. Commits `data/` and deploys to GitHub Pages.
 
 **One-time setup:** in the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**. Deploys start with the next run.
@@ -77,11 +103,11 @@ Download the APK on your phone, open it from your downloads, and allow installs 
 
 ## Gamification
 
-XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), a daily challenge, four drops a day, a conversation ladder, and 29 badges.
+XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), a daily challenge, four drops a day, a conversation ladder, a 30-day mental strength programme, and 35 badges.
 
 ## Add or edit content
 
-Edit the Markdown files in `content/`. The format is described at the top of `scripts/build_content.py`. The next refresh publishes your changes, or run the workflow manually from the Actions tab.
+Edit the Markdown files in `content/`. The format is described at the top of `scripts/build_content.py` (and at the top of `content/numbers.md` and `content/mind_plan.md` for those two). The next refresh publishes your changes, or run the workflow manually from the Actions tab.
 
 ## Run locally
 
@@ -89,10 +115,11 @@ Edit the Markdown files in `content/`. The format is described at the top of `sc
 python3 scripts/build_content.py
 python3 -m http.server 8000          # then open http://localhost:8000
 node --test tests/*.test.mjs
+pip install cryptography            # for scripts/thoughts.py and its tests
 python3 -m unittest discover -s tests -p 'test_*.py'
 ```
 
-No build step and no dependencies beyond Python 3 and Node for the web app; the Android project in `android/` builds with Gradle 8.11 and JDK 17 (`gradle -p android assembleRelease`). Fonts: IBM Plex and Kalam (SIL Open Font License).
+No build step and no dependencies beyond Python 3 (plus `cryptography` for Thoughts) and Node for the web app; the Android project in `android/` builds with Gradle 8.11 and JDK 17 (`gradle -p android assembleRelease`). Fonts: IBM Plex and Kalam (SIL Open Font License).
 
 ## Notes
 

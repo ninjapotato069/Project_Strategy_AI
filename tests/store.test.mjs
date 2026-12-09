@@ -153,3 +153,73 @@ test("a 1.2 save gains soft-skills practice defaults, and practice rules hold", 
   assert.ok(back.practice.log[day].includes("p:greet"));
   assert.ok(back.guides.talk);
 });
+
+test("a 1.3 save gains mental-strength and thoughts defaults, and their rules hold", async () => {
+  shim({ [KEY]: saved({ xp: 500, practice: { level: 3, reps: { 1: 5 }, log: {}, picks: {}, notes: {}, nx: {} }, guides: { talk: 1 } }) });
+  const St = await loadStore();
+  const s = St.state();
+  assert.equal(s.xp, 500);
+  assert.equal(s.practice.level, 3);
+  assert.deepEqual(s.mind, { done: {}, notes: {}, breaths: 0, bx: {}, kims: { best: {}, n: 0, x: {} }, recs: [], rx: {}, days: {} });
+  assert.deepEqual(s.thoughts, { list: [], x: {}, gone: [] });
+  St.checkBadges(); // settle badges this save already qualifies for, so XP below is exact
+
+  // the programme: one day at a time, at most one new day per calendar day
+  assert.deepEqual(St.planState(30), { next: 1, doneToday: false, count: 0, finished: false });
+  assert.equal(St.planDone(2, 30), false, "can't skip ahead");
+  let xp = s.xp;
+  assert.equal(St.planDone(1, 30), true);
+  assert.equal(s.xp, xp + 20);
+  assert.equal(St.planDone(2, 30), false, "day 2 unlocks tomorrow");
+  assert.deepEqual(St.planState(30), { next: 2, doneToday: true, count: 1, finished: false });
+  s.mind.done = Object.fromEntries(Array.from({ length: 29 }, (_, i) => [i + 1, "2026-01-01"]));
+  assert.equal(St.planDone(30, 30), true);
+  assert.ok(s.badges.mind7 && s.badges.mind30);
+  assert.equal(St.planState(30).finished, true);
+  St.planRestart();
+  assert.equal(St.planState(30).next, 1);
+
+  // breathing and Kim's game: XP capped at three a day, best scores kept
+  xp = s.xp;
+  for (let i = 0; i < 10; i++) St.breathDone();
+  assert.equal(s.mind.breaths, 10);
+  assert.equal(s.xp - xp, 15 + 25, "three sessions earn XP, plus the Cool head badge");
+  assert.ok(s.badges.breathe10);
+  assert.equal(St.kimsDone(3, 12), true);
+  assert.equal(St.kimsDone(3, 9), false);
+  assert.equal(s.mind.kims.best[3], 12);
+  assert.ok(!s.badges.kims3);
+  St.kimsDone(3, 16);
+  assert.ok(s.badges.kims3, "full marks at level 3");
+
+  // records: XP once a day
+  xp = s.xp;
+  const r = St.addRecord("abc", { a: "Missed the train", b: "I always mess up" });
+  St.addRecord("aar", { plan: "Pitch", real: "Ran long" });
+  assert.equal(s.xp, xp + 10);
+  assert.equal(s.mind.recs.length, 2);
+  St.removeRecord(r.id);
+  assert.deepEqual(s.mind.recs.map((x) => x.kind), ["aar"]);
+
+  // thoughts: sending earns XP, insights and steps too; deleted ones don't come back
+  xp = s.xp;
+  assert.equal(St.addThought({ id: "t1", text: "Offer or wait?", mode: "decide", at: 1 }), true);
+  assert.equal(St.addThought({ id: "t1", text: "dupe" }), false);
+  assert.equal(s.xp, xp + 10);
+  St.updateThought("t1", { ins: { title: "Offer or wait", summary: "…", next: ["Write criteria", "Ask a mentor"] }, engine: "basic" });
+  assert.ok(s.badges.insight1);
+  xp = s.xp;
+  assert.equal(St.readThought("t1"), true);
+  assert.equal(St.readThought("t1"), false);
+  assert.equal(St.thoughtStep("t1", 1, true), true);
+  assert.equal(St.thoughtStep("t1", 1, false), false);
+  assert.equal(St.thoughtStep("t1", 1, true), false, "step XP only once");
+  assert.equal(s.xp, xp + 5 + 3);
+  assert.deepEqual(s.thoughts.list[0].done, [1]);
+  St.removeThought("t1");
+  assert.equal(St.addThought({ id: "t1", text: "from another device" }, false), false, "a deleted thought stays deleted");
+  St.flush();
+  const back = JSON.parse(globalThis.localStorage.getItem(KEY));
+  assert.equal(back.mind.breaths, 10);
+  assert.deepEqual(back.thoughts.gone, ["t1"]);
+});

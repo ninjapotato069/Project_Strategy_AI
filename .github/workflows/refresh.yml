@@ -6,7 +6,7 @@ on:
     - cron: "7 1,7,13,17 * * *"
   push:
     branches: [main]
-  # "Drop a word" in the app files an issue; process it straight away instead of waiting for the schedule
+  # "Drop a word" and "Thoughts" in the app file issues; process them straight away instead of waiting for the schedule
   issues:
     types: [opened, reopened]
   workflow_dispatch:
@@ -23,11 +23,12 @@ concurrency:
 
 jobs:
   refresh:
-    # only the owner's "Drop a word" issues start a run (inbox.py also ignores everyone else's)
+    # only the owner's "Drop a word" and "Thoughts" issues start a run (the scripts also ignore everyone else's)
     if: >-
       github.event_name != 'issues' ||
       (github.event.issue.author_association == 'OWNER' &&
-       (startsWith(github.event.issue.title, 'Inbox:') || contains(github.event.issue.body, 'psai-inbox')))
+       (startsWith(github.event.issue.title, 'Inbox:') || contains(github.event.issue.body, 'psai-inbox') ||
+        contains(github.event.issue.body, 'psai-thought')))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -35,6 +36,14 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # AES-GCM for sealed thoughts (scripts/thoughts.py); everything else uses the standard library
+      - name: Install Python packages
+        run: python3 -m pip install --quiet cryptography
 
       - name: Run tests
         run: |
@@ -52,6 +61,15 @@ jobs:
         run: |
           python3 scripts/inbox.py
           python3 scripts/build_content.py
+
+      # Thoughts arrive sealed with the key made in the app; THOUGHTS_KEY is the same key, so only this step can read them
+      - name: Think through sent thoughts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          THOUGHTS_KEY: ${{ secrets.THOUGHTS_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          THOUGHTS_MODEL: ${{ vars.THOUGHTS_MODEL }}
+        run: python3 scripts/thoughts.py
 
       - name: Refresh headlines, buzz radar and drop
         env:

@@ -24,6 +24,10 @@ function fresh() {
     // soft-skills daily practice: ladder rung, reps per rung, ids done per day, today's picks, reflections
     practice: { level: 1, reps: {}, log: {}, picks: {}, notes: {}, nx: {} },
     guides: {},
+    // mental strength: programme days done (day number -> date), reflections, breathing, Kim's game, records, active days
+    mind: { done: {}, notes: {}, breaths: 0, bx: {}, kims: { best: {}, n: 0, x: {} }, recs: [], rx: {}, days: {} },
+    // thoughts sent for insights: kept on this device; the repository only ever sees them sealed
+    thoughts: { list: [], x: {}, gone: [] },
     settings: { goal: 60, theme: "auto", newPerDay: 15 },
   };
 }
@@ -469,6 +473,141 @@ export function markGuide(id) {
 }
 const practiceDays = (s) => Object.values(s.practice?.log || {}).filter((l) => l.length).length;
 
+// ---------- mental strength ----------
+const PLAN_XP = 20;
+const capPerDay = (obj, n) => {
+  const d = dayKey();
+  if ((obj[d] || 0) >= n) return false;
+  obj[d] = (obj[d] || 0) + 1;
+  keepRecent(obj, 30);
+  return true;
+};
+function mindDay() {
+  const d = dayKey();
+  S.mind.days[d] = (S.mind.days[d] || 0) + 1;
+  keepRecent(S.mind.days, 400);
+}
+const planCount = (s) => Object.keys(s.mind?.done || {}).length;
+
+/** Where you are in the programme: next day to do, whether today's day is done, days done. One new day per calendar day. */
+export function planState(total = 30) {
+  const done = S.mind.done;
+  let next = 1;
+  while (next <= total && done[next]) next++;
+  const doneToday = Object.values(done).includes(dayKey());
+  return { next, doneToday, count: planCount(S), finished: next > total };
+}
+
+/** Tick off programme day n: only the next day, and only if no day was finished today. +20 XP. */
+export function planDone(n, total = 30) {
+  const st = planState(total);
+  if (n !== st.next || st.doneToday || st.finished) return false;
+  S.mind.done[n] = dayKey();
+  mindDay();
+  award(PLAN_XP, "programme");
+  emit({ type: "mind" });
+  return true;
+}
+
+/** Start the programme again from day 1; reflections are kept. */
+export function planRestart() {
+  S.mind.done = {};
+  save();
+  emit({ type: "mind" });
+}
+
+export function setPlanNote(n, text) {
+  const t = String(text || "").slice(0, 2000);
+  if (t.trim()) S.mind.notes[n] = t;
+  else delete S.mind.notes[n];
+  save();
+}
+
+/** A finished breathing session: +5 XP for the first three each day. */
+export function breathDone() {
+  S.mind.breaths += 1;
+  mindDay();
+  if (capPerDay(S.mind.bx, 3)) { award(5, "breathing"); return 5; }
+  save();
+  checkBadges();
+  return 0;
+}
+
+/** A game of Kim's game: XP equal to the score for the first three games each day. Returns whether it's a new best. */
+export function kimsDone(level, score) {
+  const K = S.mind.kims;
+  K.n += 1;
+  const best = score > (K.best[level] || 0);
+  if (best) K.best[level] = score;
+  mindDay();
+  if (score > 0 && capPerDay(K.x, 3)) award(score, "kims");
+  else { save(); checkBadges(); }
+  return best;
+}
+
+/** Save a thought record or after-action review: +10 XP for the first one each day. */
+export function addRecord(kind, fields) {
+  const rec = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, kind, at: Date.now(), f: fields };
+  S.mind.recs.unshift(rec);
+  S.mind.recs = S.mind.recs.slice(0, 100);
+  mindDay();
+  if (capPerDay(S.mind.rx, 1)) award(10, "record");
+  else save();
+  emit({ type: "mind" });
+  return rec;
+}
+export function removeRecord(id) {
+  S.mind.recs = S.mind.recs.filter((r) => r.id !== id);
+  save();
+}
+
+// ---------- thoughts ----------
+const findThought = (id) => S.thoughts.list.find((t) => t.id === id);
+
+/** A thought written in the app. Sending earns +10 XP for the first three each day (not for ones synced from elsewhere). */
+export function addThought(t, xp = true) {
+  if (findThought(t.id) || S.thoughts.gone.includes(t.id)) return false;
+  S.thoughts.list.unshift({ done: [], ...t });
+  S.thoughts.list = S.thoughts.list.slice(0, 100);
+  if (xp && capPerDay(S.thoughts.x, 3)) award(10, "thought");
+  else save();
+  emit({ type: "thoughts" });
+  return true;
+}
+export function updateThought(id, patch) {
+  const t = findThought(id);
+  if (!t) return false;
+  Object.assign(t, patch);
+  save();
+  checkBadges();
+  return true;
+}
+/** Opening an insight for the first time: +5 XP. */
+export function readThought(id) {
+  const t = findThought(id);
+  if (!t?.ins || t.read) return false;
+  t.read = Date.now();
+  award(5, "insight");
+  return true;
+}
+/** Tick a next step on an insight: +3 XP the first time each step is ticked. */
+export function thoughtStep(id, i, on) {
+  const t = findThought(id);
+  if (!t) return false;
+  t.done = (t.done || []).filter((x) => x !== i);
+  if (on) t.done.push(i);
+  t.xp = t.xp || [];
+  if (on && !t.xp.includes(i)) { t.xp.push(i); award(3, "step"); return true; }
+  save();
+  return false;
+}
+export function removeThought(id) {
+  S.thoughts.list = S.thoughts.list.filter((t) => t.id !== id);
+  S.thoughts.gone = [id, ...S.thoughts.gone.filter((x) => x !== id)].slice(0, 300);
+  save();
+  emit({ type: "thoughts" });
+}
+
 export function addCustom(card) {
   if (S.custom.some((c) => c.id === card.id)) return false;
   S.custom.push({ ...card, added: Date.now() });
@@ -519,7 +658,7 @@ export const BADGES = [
   { id: "scrum", name: "Scrum master", desc: "Master 80% of Agile & Scrum", test: (s, l) => catShare(s, l, "pm", ["Agile & Scrum"]) >= 0.8 },
   { id: "numbers", name: "Fingertip facts", desc: "Master every fingertip number", test: (s, l) => catShare(s, l, "consult", ["Fingertip Numbers"]) >= 1 },
   { id: "level5", name: "Consultant", desc: "Reach level 5", test: (s) => levelInfo(s.xp).level >= 5 },
-  { id: "polymath", name: "Polymath", desc: "Master half of every track", test: (s, l) => ["ai", "consult", "pm", "data", "soft"].every((t) => trackShare(s, l, t) >= 0.5) },
+  { id: "polymath", name: "Polymath", desc: "Master half of every track", test: (s, l) => ["ai", "consult", "pm", "data", "soft", "mind"].every((t) => trackShare(s, l, t) >= 0.5) },
   { id: "sql", name: "Query whisperer", desc: "Master 80% of SQL & Databases", test: (s, l) => catShare(s, l, "data", ["SQL & Databases"]) >= 0.8 },
   { id: "interview", name: "Interview ready", desc: "Master half of the interview questions", test: (s, l) => interviewShare(s, l) >= 0.5 },
   { id: "words10", name: "Word collector", desc: "Drop 10 words for new cards", test: (s) => (s.inbox || []).length >= 10 },
@@ -528,6 +667,12 @@ export const BADGES = [
   { id: "rung3", name: "Ice breaker", desc: "Reach rung 3 of the conversation ladder", test: (s) => (s.practice?.level || 1) >= 3 },
   { id: "rung6", name: "Connector", desc: "Reach the top of the conversation ladder", test: (s) => (s.practice?.level || 1) >= 6 },
   { id: "guides", name: "Playbook", desc: "Read every soft-skills guide", test: (s, l) => !!l?.guides && Object.keys(s.guides || {}).length >= l.guides },
+  { id: "mind7", name: "Steady hand", desc: "Finish 7 days of the mental strength programme", test: (s) => planCount(s) >= 7 },
+  { id: "mind30", name: "Battle-tested", desc: "Finish all 30 days of the mental strength programme", test: (s, l) => planCount(s) >= (l?.plan || 30) },
+  { id: "breathe10", name: "Cool head", desc: "Finish 10 breathing sessions", test: (s) => (s.mind?.breaths || 0) >= 10 },
+  { id: "kims3", name: "Eagle eye", desc: "Get full marks in Kim's game at level 3", test: (s) => (s.mind?.kims?.best?.[3] || 0) >= 16 },
+  { id: "insight1", name: "Thinking partner", desc: "Get an insight on one of your thoughts", test: (s) => (s.thoughts?.list || []).some((t) => t.ins) },
+  { id: "numbers9", name: "Know your numbers", desc: "Score 9 or more in a Numbers sprint", test: (s) => (s.drills?.best?.numbers?.score || 0) >= 9 },
 ];
 
 export function checkBadges() {

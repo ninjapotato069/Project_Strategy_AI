@@ -93,6 +93,89 @@ export const fmtSignedPct = (x, dp = 1) => (x > 0 ? "+" : x < 0 ? "−" : "") + 
 export const fmtRs = (n) => "₹" + fmtIN(n, 0);
 export const fmtCr = (n, dp = 1) => "₹" + fmtIN(Number(n.toFixed(dp)), dp) + " crore";
 
+// ---------- fingertip numbers (Consulting > Numbers) ----------
+/** Significant digits worth showing for a figure: 2 or 3. */
+export function sigOf(n) {
+  for (let s = 1; s <= 3; s++) if (Math.abs(roundSig(n, s) - n) <= Math.abs(n) * 1e-9) return Math.max(2, s);
+  return 3;
+}
+
+function fmtUS(n, dp = 2) {
+  const [int, frac] = trimNum(Math.abs(n), dp).split(".");
+  return (n < 0 ? "−" : "") + int.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac ? "." + frac : "");
+}
+
+/** A figure the way it's usually quoted. count: lakh/crore; inr: ₹ lakh crore; usd: $ billion; intl: million/billion; pct; num. */
+export function fmtFigure(n, fmt, sig = 3) {
+  const v = roundSig(n, sig);
+  const t = (x) => trimNum(roundSig(x, sig), 2);
+  const big = (x) => (roundSig(x, sig) >= 1000 ? fmtIN(Math.round(roundSig(x, sig)), 0) : t(x));
+  const indian = (x) => {
+    if (x >= 1e12) return `${big(x / 1e12)} lakh crore`;
+    if (x >= 1e7) { const cr = roundSig(x / 1e7, sig); return `${cr >= 1000 ? fmtIN(Math.round(cr), 0) : t(cr)} crore`; }
+    if (x >= 1e5) return `${t(x / 1e5)} lakh`;
+    return fmtIN(x, 2);
+  };
+  const western = (x) => {
+    if (x >= 1e12) return `${big(x / 1e12)} trillion`;
+    if (x >= 1e9) return `${t(x / 1e9)} billion`;
+    if (x >= 1e6) return `${t(x / 1e6)} million`;
+    return fmtUS(x, 2);
+  };
+  if (fmt === "count") return indian(v);
+  if (fmt === "inr") return "₹" + indian(v);
+  if (fmt === "usd") return "$" + western(v);
+  if (fmt === "intl") return western(v);
+  if (fmt === "pct") return `${t(v)}%`;
+  return fmtIN(v, 2);
+}
+
+/** Up to three wrong answers for a figure that can't exceed max (a share, an age), spread apart and below the cap. */
+function boundedWrong(n, max, rng, floor) {
+  const cands = shuffle([0.2, 0.35, 0.5, 0.7, 1.4, 1.8, 2.5].map((f) => n * f)
+    .concat(n >= 0.2 * max ? [n - 0.4 * max, n - 0.25 * max, n + 0.25 * max, n + 0.4 * max] : []), rng)
+    .filter((v) => v > floor && v < max * 0.995);
+  const out = [];
+  for (const spread of [Math.max(0.04 * max, n * 0.3) * 0.6, 0.02 * max, 0]) {
+    for (const v of cands) {
+      if (out.length < 3 && !out.includes(v) && [n, ...out].every((u) => Math.abs(u - v) > Math.max(spread, 0.25 * Math.min(u, v) * (spread ? 1 : 0)))) out.push(v);
+    }
+  }
+  return out;
+}
+
+/** Four answers to "which is closest?", smallest first: the true figure and three wrong ones 2–10x away,
+ *  or spread out below a cap for shares (100%) and figures with a natural ceiling (max). */
+export function figureChoices(n, fmt, rng = Math.random, max = 0) {
+  const sig = sigOf(n);
+  let wrong;
+  if (max > n) wrong = boundedWrong(n, max, rng, n * 0.4); // an age or a count of days: stay plausible
+  else if (fmt === "pct") wrong = boundedWrong(n, 100, rng, Math.max(n * 0.05, 0.5));
+  else {
+    const below = [pick(rng, [0.5, 0.4]), pick(rng, [0.25, 0.2]), 0.1];
+    const above = [pick(rng, [2, 2.5]), pick(rng, [4, 5]), 10];
+    const k = Math.floor(rng() * 4); // how many wrong answers sit below the true one
+    wrong = [...below.slice(0, k), ...above.slice(0, 3 - k)].map((f) => n * f).concat([n * 20, n * 0.05]);
+  }
+  const vals = [n];
+  const seen = new Set([fmtFigure(n, fmt, sig)]);
+  for (const v of wrong) {
+    const label = fmtFigure(v, fmt, sig);
+    if (vals.length < 4 && !seen.has(label)) { seen.add(label); vals.push(v); }
+  }
+  vals.sort((a, b) => a - b);
+  return { opts: vals.map((v) => fmtFigure(v, fmt, sig)), ans: vals.indexOf(n) };
+}
+
+/** A Numbers-sprint question from one item of library.json's numbers (item.field is the field it sits in). */
+export function numberQuestion(item, rng = Math.random) {
+  const { opts, ans } = figureChoices(item.n, item.fmt, rng, item.max || 0);
+  const unit = item.unit ? ` ${item.unit}` : "";
+  const where = /^India\b/.test(item.field || "") ? "India" : /world/i.test(item.field || "") ? "the world" : "";
+  const exp = [item.v + ".", item.note, item.asof || item.src ? `(${[item.asof, item.src].filter(Boolean).join("; ")})` : ""].filter(Boolean).join(" ");
+  return { q: `**${item.label}**${where ? ` (${where})` : ""}\nWhich is closest?`, opts: opts.map((o) => o + unit), ans, exp };
+}
+
 export const UNITS = {
   k: 1e3, thousand: 1e3, l: 1e5, lakh: 1e5, lakhs: 1e5, lac: 1e5, lacs: 1e5,
   cr: 1e7, crore: 1e7, crores: 1e7, m: 1e6, mn: 1e6, mil: 1e6, million: 1e6,

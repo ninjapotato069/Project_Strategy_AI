@@ -1,4 +1,4 @@
-<!-- Scenario questions. '# ' must be a track id: ai, consult, pm, data, soft. 'ok' = correct answer, 'no' = wrong answers. -->
+<!-- Scenario questions. '# ' must be a track id: ai, consult, pm, data, soft, mind. 'ok' = correct answer, 'no' = wrong answers. -->
 
 # ai
 
@@ -1099,3 +1099,345 @@ no: Your credentials, to establish authority early
 no: A detailed analysis, to show you've done the work
 no: Small talk only, saving the analysis for the next meeting
 exp: People judge warmth before competence (Fiske, Cuddy and Glick). Without warmth, competence can come across as a threat.
+
+# mind
+
+## Q
+cat: Pressure Control
+lvl: 1
+q: Your heart is pounding five minutes before a final-round interview. Which response has the best research behind it?
+ok: Tell yourself the racing heart is your body getting ready to perform
+no: Tell yourself firmly to calm down
+no: Rehearse every possible question again in your head
+no: Scroll your phone to take your mind off it
+exp: Reappraising arousal as helpful improved test scores in Jamieson's 2010 study. Once you're keyed up, "calm down" rarely works; in Alison Wood Brooks's 2014 experiments, saying "I am excited" beat trying to calm down.
+
+## Q
+cat: Pressure Control
+lvl: 1
+q: You want to calm down as fast as possible after a heated call. Which breathing pattern lifted mood most in a 2023 Stanford trial?
+ok: Cyclic sighing: a double breath in through the nose, then a long breath out through the mouth
+no: Box breathing, with equal counts for each phase
+no: Fast, deep breathing to get more oxygen in
+no: Holding your breath for as long as you can
+exp: Five minutes a day of cyclic sighing improved mood more than box breathing, fast breathing or mindfulness meditation. The long exhale is what slows the heart.
+
+## Q
+cat: Pressure Control
+lvl: 2
+q: You feel wired before an afternoon of detailed financial modelling. What does the inverted-U idea suggest?
+ok: Bring your arousal down with slow breathing, because complex tasks go best when you're calmer
+no: Have another coffee, because more energy always helps
+no: Put on loud music to pump yourself up
+no: Nothing: arousal doesn't affect thinking work
+exp: Performance rises with arousal and then falls, and the peak comes at lower arousal for complex tasks. Save the pump-up music for simple, physical work.
+
+## Q
+cat: Pressure Control
+lvl: 2
+q: Which of these is a good pre-performance routine for a big pitch?
+ok: The same short sequence every time: two slow breaths, reread your goal, rehearse your first line
+no: A new ritual each time, to keep it fresh
+no: Rereading all your notes until the moment you walk in
+no: Avoiding all thought of the pitch until the last second
+exp: A consistent routine gives your attention a familiar script under pressure. Last-minute cramming feeds anxiety instead.
+
+## Q
+cat: Thought Control
+lvl: 1
+q: Your manager replies "Let's discuss tomorrow" to your proposal, and you're sure it has been rejected. Which thinking trap is this?
+ok: Jumping to conclusions: mind reading without evidence
+no: Blaming others for the problem
+no: "Everything" thinking: assuming it ruins everything
+no: Blaming only yourself
+exp: You've decided what your manager thinks from a neutral message. Ask what the evidence actually is, and what else the reply could mean.
+
+## Q
+cat: Thought Control
+lvl: 1
+q: In Albert Ellis's ABC model, what most directly drives how you feel after a setback?
+ok: Your beliefs about the event
+no: The event itself
+no: How other people react to it
+no: Your mood that morning
+exp: Activating event, beliefs, consequences: the same event leads to different feelings depending on what you tell yourself about it. Change the belief and the feeling follows.
+
+## Q
+cat: Thought Control
+lvl: 2
+q: The thought "I'm going to fail this exam" keeps coming back, and arguing with it only makes it louder. Which technique fits best?
+ok: Defusion: "I'm having the thought that I'm going to fail this exam"
+no: Push the thought away every time it appears
+no: List every reason you might fail, to face it head-on
+no: Put off studying until the thought goes away
+exp: Suppressing thoughts tends to make them come back stronger. Defusion steps back from the thought instead, so it becomes a passing mental event rather than a fact.
+
+## Q
+cat: Thought Control
+lvl: 2
+q: Which explanation of a failed interview shows an optimistic explanatory style?
+ok: "I under-prepared the case maths this time. I'll drill it for two weeks."
+no: "I'm just bad at interviews."
+no: "This proves I'll never get a good job."
+no: "Interviews are rigged, so there's no point trying."
+exp: Optimists explain setbacks as temporary and specific, with something they can change. "Always", "never" and "everything" explanations predict giving up.
+
+## Q
+cat: Thought Control
+lvl: 2
+q: You're catastrophising about a project delay. What does the "put it in perspective" skill ask you to do?
+ok: Write the worst, best and most likely outcomes, then plan for the most likely one
+no: Picture only the best case, to stay positive
+no: Ignore the delay until it sorts itself out
+no: Ask colleagues to reassure you that it's fine
+exp: Writing out the full range shows how unlikely the worst case is and gets you planning instead of worrying.
+
+## Q
+cat: Thought Control
+lvl: 3
+q: Before a stressful speech, which kind of self-talk led to better speeches in Ethan Kross's experiments?
+ok: Using your own name or "you": "You've prepared for this, Sam."
+no: Using "I": "I've prepared for this."
+no: Warnings: "Don't mess this up."
+no: None: any self-talk makes things worse
+exp: Talking to yourself by name creates psychological distance, so you coach yourself the way you'd coach a friend. People who did it felt less threatened and performed better.
+
+## Q
+cat: Military Mindset
+lvl: 1
+q: Which set makes up the Navy SEAL "Big Four" mental skills?
+ok: Goal setting, mental rehearsal, self-talk and arousal control
+no: Strength, speed, endurance and flexibility
+no: Observe, orient, decide and act
+no: Planning, briefing, execution and debrief
+exp: The Big Four help candidates get through brutal training: break the challenge into small goals, rehearse it, keep a steady inner voice and control your breathing.
+
+## Q
+cat: Military Mindset
+lvl: 1
+q: A client presentation went badly. Which approach follows the Army's after-action review?
+ok: Compare what was supposed to happen with what did, find why they differed, and decide what to keep and change
+no: Work out who was to blame
+no: Move on quickly and don't dwell on it
+no: Write a long list of everything you did wrong
+exp: The after-action review is a no-blame debrief built on four questions. It turns a bad day into lessons rather than rumination.
+
+## Q
+cat: Military Mindset
+lvl: 2
+q: In John Boyd's OODA loop, which step did he consider the most important?
+ok: Orient: making sense of what you observe
+no: Observe
+no: Decide
+no: Act
+exp: Boyd saw orientation as the heart of the loop: your experience and mental models decide what you notice and what it means.
+
+## Q
+cat: Military Mindset
+lvl: 2
+q: A 12-week certification on top of your job feels overwhelming. What does segmenting suggest?
+ok: Focus only on this week's module and count each small win
+no: Plan all 12 weeks in detail before you start
+no: Wait until you have a free month
+no: Double your hours for the first week to get ahead
+exp: SEAL candidates get through Hell Week by aiming for the next meal. The next segment is manageable even when the whole is not.
+
+## Q
+cat: Military Mindset
+lvl: 2
+q: Why do military orders include the commander's intent?
+ok: So people can adapt sensibly when the plan breaks
+no: To make the order sound more motivating
+no: To make clear who's in charge
+no: To avoid writing a detailed plan
+exp: Plans rarely survive first contact. People who know the purpose and the end state can make good decisions without waiting for new orders.
+
+## Q
+cat: Military Mindset
+lvl: 3
+q: What does stress inoculation training do?
+ok: Teaches coping skills, then practises them under gradually rising, realistic stress
+no: Avoids all stress until a skill is perfect
+no: Starts with the most extreme stress possible
+no: Uses medication to dampen the stress response
+exp: Like a vaccine, it builds resistance with controlled doses. A 1996 meta-analysis found it reduced anxiety and improved performance under stress.
+
+## Q
+cat: Stoic Toolkit
+lvl: 1
+q: You're waiting to hear about a job offer and keep checking your email. What would Epictetus advise?
+ok: Put your effort into what's up to you, like preparing for the next interview, and let go of the decision itself
+no: Email the recruiter every day until they decide
+no: Assume the worst, so you won't be disappointed
+no: Stop applying anywhere else until you hear back
+exp: The dichotomy of control: the decision isn't up to you; your preparation and your next move are.
+
+## Q
+cat: Stoic Toolkit
+lvl: 2
+q: Which practice is premeditatio malorum?
+ok: Imagining in advance what could go wrong, and how you'd respond
+no: Writing down three good things each evening
+no: Picturing only success, to build confidence
+no: Choosing small hardships on purpose
+exp: Seneca's practice reduces the shock of setbacks and builds a plan. The pre-mortem is its modern business cousin.
+
+## Q
+cat: Stoic Toolkit
+lvl: 2
+q: A senior stakeholder keeps blocking your project. Which response reflects "the obstacle is the way"?
+ok: Treat it as training in influence: understand their concern and work out how to win them over
+no: Escalate straight away so they're overruled
+no: Drop the project
+no: Complain to the team until something changes
+exp: What stands in the way becomes the way: the blocker is your practice ground for influence without authority.
+
+## Q
+cat: Stoic Toolkit
+lvl: 1
+q: What did Seneca do at the end of each day?
+ok: Reviewed it: what he did well, where he fell short and what he'd do better
+no: Planned the next year in detail
+no: Replayed his mistakes until he felt bad enough to change
+no: Wrote only about his successes
+exp: The evening review is honest but kind: a coach's debrief, not a trial. It closes the day so you can sleep.
+
+## Q
+cat: Field Awareness
+lvl: 1
+q: In Jeff Cooper's colour code, what is condition yellow?
+ok: Relaxed but aware of your surroundings
+no: Switched off and unaware
+no: Focused on a specific possible threat
+no: Ready to act immediately
+exp: White is switched off, yellow is relaxed awareness, orange is a specific possible threat and red is ready to act. Yellow is the calm default worth living in.
+
+## Q
+cat: Field Awareness
+lvl: 2
+q: A normally chatty colleague has been silent in meetings for a week. What does "baseline and anomaly" suggest?
+ok: It's a change from their normal, so it's worth a quiet check-in
+no: Ignore it, because everyone has quiet weeks
+no: Report it to your manager straight away
+no: Assume they're unhappy with you
+exp: Knowing someone's baseline lets you notice change early. An anomaly is a reason to ask, not to conclude.
+
+## Q
+cat: Field Awareness
+lvl: 1
+q: What is Kim's game?
+ok: A memory drill: study a set of objects briefly, then recall as many as you can
+no: A negotiation exercise for spotting bluffs
+no: A breathing pattern for staying calm under fire
+no: A card game for practising probability
+exp: It comes from Rudyard Kipling's 1901 novel Kim, where a boy is trained as a spy. Scouts and snipers still use versions of it to train attention.
+
+## Q
+cat: Pressure-Proofing
+lvl: 1
+q: A salesperson says the discount ends unless you sign today. What's the best response?
+ok: Say you'll decide tomorrow, because real offers survive a night's sleep
+no: Sign now to lock in the discount
+no: Demand a bigger discount on the spot
+no: Argue about whether the deadline is real
+exp: False urgency works by rushing you. Asking for time tests whether the deadline is real and gives your judgement a chance to catch up.
+
+## Q
+cat: Pressure-Proofing
+lvl: 2
+q: A colleague keeps pushing you to take on extra work after you've said no. What is the broken record technique?
+ok: Calmly repeat your position in the same words, without adding new reasons
+no: Give a new, stronger reason each time
+no: Agree to part of the work to end the conversation
+no: Raise your voice so they know you mean it
+exp: Every new reason gives the other person something to argue with. Calm repetition signals that the decision is made.
+
+## Q
+cat: Pressure-Proofing
+lvl: 2
+q: After one late update, someone says, "You're always late with updates!" Which reply is fogging?
+ok: "You're right that Tuesday's update was late."
+no: "That's not true. I'm never late."
+no: "Well, you're late all the time too."
+no: "Sorry, I'm hopeless at this."
+exp: Fogging agrees with what's true (one update was late) without accepting the exaggeration or getting defensive. It takes the heat out of an attack.
+
+## Q
+cat: Pressure-Proofing
+lvl: 2
+q: At a conference, a stranger says, "I heard your company's results were terrible last quarter?" What should you notice?
+ok: It may be elicitation: a provocative claim designed to make you correct it with real figures
+no: It's harmless small talk, so share what you know
+no: It's a sign they want to offer you a job
+no: It's active listening, so mirror it back
+exp: Counter-intelligence guidance warns about false statements that trigger the urge to correct them. Notice the urge, and don't share confidential numbers.
+
+## Q
+cat: Pressure-Proofing
+lvl: 3
+q: In Solomon Asch's conformity experiments, what most reduced people's conformity to a wrong majority?
+ok: Having one other person who disagreed with the majority
+no: Adding more people to the majority
+no: Answering out loud in front of the group
+no: Making the lines harder to tell apart
+exp: A single ally made conformity drop sharply. It shows how much one dissenting voice matters, and why it helps to line up one supporter before a tough meeting.
+
+## Q
+cat: Pressure-Proofing
+lvl: 3
+q: You raise a missed deadline with a colleague. Which reply follows the DARVO pattern?
+ok: "That never happened. You're the unreasonable one here, and honestly I'm the one being treated unfairly."
+no: "You're right. I'll fix it by Friday."
+no: "Can you give me an example of what you mean?"
+no: "Let me think about that and come back to you."
+exp: Deny, attack, reverse victim and offender. Recognising the pattern helps you return calmly to the facts instead of defending yourself.
+
+## Q
+cat: Learn Like an Expert
+lvl: 1
+q: You have a week to learn 40 fingertip numbers for case interviews. Which plan works best?
+ok: Test yourself from memory every day, spacing the reviews further apart
+no: Reread the list ten times the night before
+no: Highlight the numbers and read them once a day
+no: Copy them out by hand once
+exp: Retrieval practice and spacing are the two best-supported study techniques. Rereading feels productive but fades fast.
+
+## Q
+cat: Learn Like an Expert
+lvl: 2
+q: Why does mixing different types of case problem in one session (interleaving) beat practising them in blocks?
+ok: You learn to recognise which method each problem needs
+no: It feels easier, so you practise for longer
+no: It takes less time overall
+no: It doesn't: blocked practice is always better
+exp: In Rohrer and Taylor's 2007 study, mixed practice felt harder but led to far better test scores a week later.
+
+## Q
+cat: Learn Like an Expert
+lvl: 2
+q: What does the Feynman technique use to expose gaps in your understanding?
+ok: Explaining the idea in plain words, as if to a 12-year-old
+no: Memorising the textbook definition word for word
+no: Rereading until it feels familiar
+no: Writing the longest summary you can
+exp: Jargon hides gaps. Where your simple explanation breaks down is exactly what to study next.
+
+## Q
+cat: Learn Like an Expert
+lvl: 2
+q: Novices trained in the memory palace technique for six weeks in a 2017 study. What happened to their recall of a word list?
+ok: It more than doubled, from about 26 to 62 words
+no: It didn't change
+no: It rose by about 10%
+no: It fell, because the images got mixed up
+exp: Six weeks of training also made their brain networks look more like those of memory champions (Dresler and colleagues, 2017).
+
+## Q
+cat: Learn Like an Expert
+lvl: 2
+q: What did one night without sleep do to the brain's threat centre (the amygdala) in a 2007 study?
+ok: Made it about 60% more reactive to upsetting images
+no: Made it less reactive
+no: Made no measurable difference
+no: Shut it down completely
+exp: Tired people are easier to rattle. Protecting sleep is the cheapest mental-strength tool there is.

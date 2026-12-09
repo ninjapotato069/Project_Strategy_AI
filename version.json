@@ -1,10 +1,10 @@
 {
-  "version": "1.3.0",
-  "released": "2026-12-08",
+  "version": "1.4.0",
+  "released": "2026-12-09",
   "notes": [
-    "New Soft skills tab: 7 step-by-step guides, starting with how to talk to anyone without freezing",
-    "Daily practice: three small real-world reps a day, a six-rung conversation ladder and an evening reflection",
-    "Speak for 60 seconds: random topics and a timer for answering on the spot, plus 107 tip cards and 29 scenarios"
+    "Mental strength: a 30-day programme, a breathing pacer, Kim's game, thought records and 60 techniques",
+    "Thoughts: write down what's on your mind; it's sealed on your phone, and the next refresh sends back insights",
+    "Consulting > Numbers: 92 fingertip figures for guesstimates, with a Numbers sprint"
   ],
   "android": {
     "versionCode": 1,

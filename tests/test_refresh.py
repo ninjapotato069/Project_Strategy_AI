@@ -63,10 +63,11 @@ class RefreshTest(unittest.TestCase):
         drop = feed["drops"][0]
         self.assertEqual(drop["id"], "2026-12-08-1")
         self.assertEqual(drop["label"], "Midday drop")
-        self.assertEqual(len(drop["cards"]), 9)
+        self.assertEqual(len(drop["cards"]), 10)
         self.assertTrue(set(drop["cards"]) <= lib_ids)
         tracks = [c.split(":")[0] for c in drop["cards"]]
-        self.assertEqual({t: tracks.count(t) for t in ("consult", "pm", "data", "soft")}, {"consult": 2, "pm": 1, "data": 2, "soft": 1})
+        self.assertEqual({t: tracks.count(t) for t in ("consult", "pm", "data", "soft", "mind")},
+                         {"consult": 2, "pm": 1, "data": 2, "soft": 1, "mind": 1})
         self.assertIn("ai:model-context-protocol-mcp", [h["id"] for h in feed["buzz"]["hot"]])
         self.assertIn("FlowBench", [e["term"] for e in feed["buzz"]["emerging"]])
         self.assertIn("OpenAI", [o["name"] for o in feed["buzz"]["orgs"]])

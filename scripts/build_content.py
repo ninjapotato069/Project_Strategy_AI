@@ -23,6 +23,9 @@ Guide keys:     guides.md: '# ' = guide; '## About' has for, blurb, time, lvl, p
                 other '## ' entries are steps (goal, do, say, avoid, why) or, with kind: kit, side boxes
 Practice keys:  practice.md: '# Ladder' rungs (lvl, do); '# Speaking prompts' (titles only);
                 other '# ' = area, entries have lvl, time, do, tip, why, guide, rel, kind (speak)
+Plan keys:      mind_plan.md: '# ' = block, each '## ' = one day of the 30-day programme, in order:
+                time, do, why, card (names separated by ;), tool, reflect
+Number keys:    numbers.md: '# ' = field, each '## ' = one number: v, n, fmt, unit, asof, src, note, max
 
 Run:  python3 scripts/build_content.py          (exit 1 on errors)
 """
@@ -45,6 +48,7 @@ TRACKS = {
     "pm": {"name": "PM, Lean & Six Sigma", "files": ["pm.md"]},
     "data": {"name": "Data & Business Analysis", "files": ["data.md", "interview.md"]},
     "soft": {"name": "Soft Skills", "files": ["soft.md"]},
+    "mind": {"name": "Mental Strength", "files": ["mind.md"]},
 }
 CARD_KEYS = {"aka", "lvl", "def", "why", "ex", "f", "rel", "buzz", "src", "code", "kind", "test", "fu", "story"}
 INBOX_KEYS = CARD_KEYS | {"track", "added"}
@@ -59,6 +63,11 @@ PRACTICE_KEYS = {"lvl", "time", "do", "tip", "why", "guide", "rel", "kind"}
 AREAS = {"conversation": "Conversation", "listening": "Listening", "speaking": "Speaking",
          "presence": "Presence", "mindset": "Mindset", "relationships": "Relationships"}
 RUNGS = 6
+PLAN_KEYS = {"time", "do", "why", "card", "tool", "reflect"}
+PLAN_TOOLS = {"breathe": {"box", "sigh"}, "kims": {"1", "2", "3"}, "record": {"abc", "aar"}, "numbers": set()}
+PLAN_DAYS = 30
+NUMBER_KEYS = {"v", "n", "fmt", "unit", "asof", "src", "note", "max"}
+NUMBER_FMTS = {"count", "intl", "inr", "usd", "pct", "num"}
 LIST_KEYS = {"no"}
 
 KEY_RE = re.compile(r"^([a-z]+):\s?(.*)$")
@@ -437,6 +446,95 @@ def build_practice(index: dict[str, str], guides: list[dict]) -> dict:
     return {"ladder": ladder, "areas": AREAS, "items": items, "prompts": prompts}
 
 
+def build_mind_plan(index: dict[str, str]) -> dict:
+    """The 30-day Mental Strength programme. Every day needs something to do and at least one card behind it."""
+    path = CONTENT / "mind_plan.md"
+    blocks: list[str] = []
+    days: list[dict] = []
+    for e in parse_file(path, PLAN_KEYS):
+        f, where = e["fields"], f"{path.name}:{e['line']} '{e['title']}'"
+        if not e["cat"]:
+            errors.append(f"{where}: day before any '# Block' line")
+            continue
+        if e["cat"] not in blocks:
+            blocks.append(e["cat"])
+        if not f.get("do"):
+            errors.append(f"{where}: missing do")
+        day = {"n": len(days) + 1, "block": blocks.index(e["cat"]), "title": e["title"],
+               **{k: f[k] for k in ("time", "do", "why", "reflect") if f.get(k)}}
+        if f.get("tool"):
+            tool, _, mode = f["tool"].strip().partition(":")
+            if tool not in PLAN_TOOLS or (mode and mode not in PLAN_TOOLS[tool]) or (not mode and PLAN_TOOLS[tool]):
+                errors.append(f"{where}: tool must be one of {', '.join(sorted(f'{t}:{m}' if m else t for t, ms in PLAN_TOOLS.items() for m in (ms or {''})))}")
+            day["tool"] = f["tool"].strip()
+        names = [r.strip() for r in f.get("card", "").split(";") if r.strip()]
+        if not names:
+            errors.append(f"{where}: needs at least one card")
+        day["cards"] = []
+        for name in names:
+            cid = index.get(name.lower())
+            if cid:
+                day["cards"].append(cid)
+            else:
+                errors.append(f"{where}: card '{name}' not found")
+        days.append(day)
+    if len(days) != PLAN_DAYS:
+        errors.append(f"{path.name}: the programme needs {PLAN_DAYS} days, found {len(days)}")
+    return {"blocks": blocks, "days": days}
+
+
+def build_numbers() -> list[dict]:
+    """Fingertip numbers by field. Entries with n and fmt also feed the Numbers sprint."""
+    path = CONTENT / "numbers.md"
+    fields: list[dict] = []
+    seen: set[str] = set()
+    for e in parse_file(path, NUMBER_KEYS):
+        f, where = e["fields"], f"{path.name}:{e['line']} '{e['title']}'"
+        if not e["cat"]:
+            errors.append(f"{where}: number before any '# Field' line")
+            continue
+        if not f.get("v"):
+            errors.append(f"{where}: missing v")
+        nid = "n:" + slug(f"{e['cat']} {e['title']}")
+        if nid in seen:
+            errors.append(f"{where}: duplicate title in this field")
+        seen.add(nid)
+        item = {"id": nid, "label": e["title"], **{k: f[k] for k in ("v", "unit", "asof", "src", "note") if f.get(k)}}
+        if f.get("n"):
+            fmt = f.get("fmt", "").strip()
+            try:
+                val = float(f["n"].replace(",", "").replace("_", ""))
+            except ValueError:
+                val = None
+            if val is None or val <= 0:
+                errors.append(f"{where}: n must be a positive number, e.g. 1.48e9")
+            elif fmt not in NUMBER_FMTS:
+                errors.append(f"{where}: fmt must be one of {sorted(NUMBER_FMTS)}")
+            elif fmt == "pct" and val >= 100:
+                errors.append(f"{where}: a pct must be under 100")
+            else:
+                item["n"], item["fmt"] = val, fmt
+            if f.get("max"):
+                try:
+                    cap = float(f["max"].replace(",", ""))
+                except ValueError:
+                    cap = 0
+                if val is None or cap <= val:
+                    errors.append(f"{where}: max must be a number above n")
+                else:
+                    item["max"] = cap
+        elif f.get("fmt"):
+            errors.append(f"{where}: fmt without n")
+        group = next((g for g in fields if g["field"] == e["cat"]), None)
+        if group is None:
+            group = {"field": e["cat"], "items": []}
+            fields.append(group)
+        group["items"].append(item)
+    if sum(1 for g in fields for i in g["items"] if "n" in i) < 40:
+        errors.append(f"{path.name}: give at least 40 numbers an n and fmt for the Numbers sprint")
+    return fields
+
+
 def main() -> int:
     cards, tracks = build_cards()
     cases = build_cases()
@@ -445,6 +543,8 @@ def main() -> int:
     index = name_index(cards)
     guides = build_guides(index)
     practice = build_practice(index, guides)
+    mind = build_mind_plan(index)
+    numbers = build_numbers()
     for w in warnings:
         print("warn:", w)
     if errors:
@@ -462,13 +562,16 @@ def main() -> int:
         "questions": questions,
         "guides": guides,
         "practice": practice,
+        "mind": mind,
+        "numbers": numbers,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(lib, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     per = ", ".join(f"{t}={m['count']}" for t, m in tracks.items())
     print(f"library.json: {len(cards)} cards ({per}), {len(cases)} cases, "
           f"{len(guesses)} guesstimates, {len(questions)} questions, {len(guides)} guides, "
-          f"{len(practice['items'])} practices, {len(warnings)} warning(s)")
+          f"{len(practice['items'])} practices, {len(mind['days'])} programme days, "
+          f"{sum(len(g['items']) for g in numbers)} numbers, {len(warnings)} warning(s)")
     return 0
 
 

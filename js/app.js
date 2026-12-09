@@ -3,37 +3,46 @@ import * as St from "./store.js";
 import { drillItem, drillTopics, guessItem, GUESS, scoreGuess } from "./gen.js";
 import {
   rngFrom, pick, sample, shuffle, dayKey, addDays, fmtBig, fmtIntl, fmtBoth, fmtIN, trimNum,
-  parseNum, maskTerms, firstSentence, cmpVer,
+  parseNum, maskTerms, firstSentence, cmpVer, numberQuestion,
 } from "./core.js";
 import { initUpdates, onUpdate, updates, check, applyUpdate, apkUpdate, android } from "./update.js";
+import * as Vault from "./vault.js";
 
 const REPO = "https://github.com/ninjapotato069/Project_Strategy_AI";
 const $view = document.getElementById("view");
 const REPO_SLUG = "ninjapotato069/Project_Strategy_AI";
-const TRACKS = ["ai", "consult", "pm", "data", "soft"];
-const PEN = { ai: "pen-ai", consult: "pen-consult", pm: "pen-pm", data: "pen-data", soft: "pen-soft" };
-const TRACK_HOME = { ai: "#/ai", consult: "#/consult/toolkit", pm: "#/pm", data: "#/data", soft: "#/soft/learn" };
-const TRACK_SHORT = { ai: "AI", consult: "Consulting", pm: "PM", data: "Data & BA", soft: "Soft skills" };
+const TRACKS = ["ai", "consult", "pm", "data", "soft", "mind"];
+const PEN = { ai: "pen-ai", consult: "pen-consult", pm: "pen-pm", data: "pen-data", soft: "pen-soft", mind: "pen-mind" };
+const TRACK_HOME = { ai: "#/ai", consult: "#/consult/toolkit", pm: "#/pm", data: "#/data", soft: "#/soft/learn", mind: "#/mind/learn" };
+const TRACK_SHORT = { ai: "AI", consult: "Consulting", pm: "PM", data: "Data & BA", soft: "Soft skills", mind: "Mental strength" };
+const navTab = (track) => (track === "mind" ? "soft" : track); // Mental strength lives under the Soft skills tab
 const SLOT_LABELS = ["Morning drop", "Midday drop", "Evening drop", "Night drop"];
 
 let LIB = null;
 let FEED = null;
 let INBOX = null; // data/inbox.json: what the refresh did with dropped words
+let THOUGHTS = null; // data/thoughts.json: sealed insights from the refresh
 const QA_CATS = new Set(); // "track|category" for interview-question categories
 const NAMES = new Map(); // normalised card name or alias -> card id, to spot words that are already cards
 const CARDS = new Map();
 const PRACTICE = new Map(); // practice id -> daily practice item
-const BY_TRACK = { ai: [], consult: [], pm: [], data: [], soft: [] };
+const BY_TRACK = { ai: [], consult: [], pm: [], data: [], soft: [], mind: [] };
 const BY_CAT = new Map();
-const NEW_ORDER = { ai: [], consult: [], pm: [], data: [], soft: [] };
+const NEW_ORDER = { ai: [], consult: [], pm: [], data: [], soft: [], mind: [] };
 let SESSION = null;
 let LAST_MISTAKES = [];
 let TICK = null;
-const UI = { cat: { ai: "All", consult: "All", pm: "All", data: "All", soft: "All" }, q: { ai: "", consult: "", pm: "", data: "", soft: "" }, topic: { math: "", pm: "", data: "" }, speak: -1 };
+const UI = {
+  cat: { ai: "All", consult: "All", pm: "All", data: "All", soft: "All", mind: "All" },
+  q: { ai: "", consult: "", pm: "", data: "", soft: "", mind: "", numbers: "" },
+  topic: { math: "", pm: "", data: "", numbers: "" }, speak: -1,
+  breathe: { mode: "box", mins: 2 }, buzz: false, rec: {}, thMode: "think", thDraft: "", showKey: false, kcv: null,
+};
 const DRILL_META = {
   math: { title: "Case maths sprint", short: "Case maths", tab: "consult", pen: "pen-consult", track: "consult" },
   pm: { title: "Formula sprint", short: "Formula sprint", tab: "pm", pen: "pen-pm", track: "pm" },
   data: { title: "Analytics maths sprint", short: "Analytics maths", tab: "data", pen: "pen-data", track: "data" },
+  numbers: { title: "Numbers sprint", short: "Numbers sprint", tab: "consult", pen: "pen-consult", track: "consult" },
 };
 
 // ---------------------------------------------------------------- helpers
@@ -89,6 +98,10 @@ function dueIn(ts) {
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 function askClaude(term, track = "ai") {
+  if (track === "mind") {
+    const p = `Coach me on "${term}" as a mental-strength technique: what it is and the evidence behind it, how to use it in a high-pressure moment at work, the most common mistake, and a five-minute drill to practise it today.`;
+    return "https://claude.ai/new?q=" + enc(p);
+  }
   if (track === "soft") {
     const p = `Coach me on "${term}" as a practical soft skill: what it is and why it works, three things I could actually say at work using it, the most common mistake people make, and a five-minute exercise to practise it today.`;
     return "https://claude.ai/new?q=" + enc(p);
@@ -156,7 +169,7 @@ function indexLibrary() {
   }
   PRACTICE.clear();
   for (const p of LIB.practice?.items || []) PRACTICE.set(p.id, p);
-  St.setLibrary({ cards: all, guides: (LIB.guides || []).length });
+  St.setLibrary({ cards: all, guides: (LIB.guides || []).length, plan: LIB.mind?.days?.length || 30 });
 }
 const isQA = (c) => c?.kind === "qa";
 const catsOf = (t) => [...(LIB.tracks[t]?.cats || []).filter((c) => !QA_CATS.has(`${t}|${c}`)), ...(t === "ai" && St.state().custom.length ? ["My additions"] : [])];
@@ -177,7 +190,8 @@ function currentDrop() {
   }
   const k = dayKey(), slot = slotNow();
   const rng = rngFrom(`drop-${k}-${slot}`);
-  const cards = [...sample(rng, learnIds("ai"), 3), ...sample(rng, learnIds("consult"), 2), ...sample(rng, learnIds("pm"), 1), ...sample(rng, learnIds("data"), 2)];
+  const cards = [...sample(rng, learnIds("ai"), 3), ...sample(rng, learnIds("consult"), 2), ...sample(rng, learnIds("pm"), 1),
+    ...sample(rng, learnIds("data"), 2), ...sample(rng, learnIds("soft"), 1), ...sample(rng, learnIds("mind"), 1)];
   return { id: `${k}-${slot}-local`, label: SLOT_LABELS[slot], cards, case: pick(rng, LIB.cases).id, guess: pick(rng, LIB.guesses).id, why: {} };
 }
 
@@ -277,9 +291,16 @@ const ROUTES = [
   [/^#\/today$/, () => viewToday()],
   [/^#\/ai(?:\/(learn|quiz|buzz))?$/, (m) => viewTrack("ai", m[1] || "learn")],
   [/^#\/pm(?:\/(learn|quiz|drill))?$/, (m) => viewTrack("pm", m[1] || "learn")],
-  [/^#\/consult(?:\/(cases|guess|toolkit|math))?$/, (m) => viewConsult(m[1] || "cases")],
+  [/^#\/consult(?:\/(cases|guess|toolkit|math|numbers))?$/, (m) => viewConsult(m[1] || "cases")],
   [/^#\/data(?:\/(learn|interview|quiz|drill))?$/, (m) => viewData(m[1] || "learn")],
   [/^#\/soft(?:\/(guides|practice|learn|quiz))?$/, (m) => viewSoft(m[1] || "guides")],
+  [/^#\/mind(?:\/(training|tools|learn|quiz))?$/, (m) => viewMind(m[1] || "training")],
+  [/^#\/mind\/day\/(\d+)$/, (m) => viewPlanDay(Number(m[1]))],
+  [/^#\/breathe(?:\/(box|sigh))?(?:\/(\d+))?$/, (m) => viewBreathe(m[1] || "box", Math.min(10, Math.max(1, Number(m[2]) || 2)))],
+  [/^#\/kims(?:\/([123]))?$/, (m) => viewKims(Number(m[1]) || 1)],
+  [/^#\/record(?:\/(abc|aar))?$/, (m) => viewRecord(m[1] || "abc")],
+  [/^#\/thoughts$/, () => viewThoughts()],
+  [/^#\/thought\/(.+)$/, (m) => viewThought(decodeURIComponent(m[1]))],
   [/^#\/guide\/(.+)$/, (m) => viewGuide(decodeURIComponent(m[1]))],
   [/^#\/speak$/, () => viewSpeak()],
   [/^#\/inbox$/, () => viewInbox()],
@@ -423,6 +444,7 @@ function viewToday() {
       <a class="tile pen-pm" href="#/study/new"><span>Learn new</span><span class="big">${Math.min(newLeft, 10)}</span><b>${newLeft ? "Next new cards" : "Today's new cards done"}</b></a>
     </div>
     ${practiceSection()}
+    ${mindSection()}
     ${newsSection(6)}
     ${radarSection(false)}
     ${wordsSection()}
@@ -430,6 +452,8 @@ function viewToday() {
     <ul class="rows">
       <li><a class="row pen-data" href="#/study/${enc("qa:data")}"><div class="row-t">Interview questions</div><div class="row-d">Data and business analyst questions with model answers. Answer out loud, then check.</div></a></li>
       <li><a class="row pen-soft" href="#/speak"><div class="row-t">Speak for 60 seconds</div><div class="row-d">A random topic and a timer. Practise answering on the spot without freezing.</div></a></li>
+      <li><a class="row pen-consult" href="#/drill/numbers"><div class="row-t">Numbers sprint</div><div class="row-d">Population, GDP, UPI, power, fuel: the figures every guesstimate starts from.</div></a></li>
+      <li><a class="row pen-mind" href="#/kims/1"><div class="row-t">Kim's game</div><div class="row-d">Study a set of objects, then pick them out. The spy-school drill for attention and memory.</div></a></li>
       <li><a class="row pen-consult" href="#/drill/math"><div class="row-t">Case maths sprint</div><div class="row-d">10 generated questions: percentages, growth, breakeven, valuation, units.</div></a></li>
       <li><a class="row pen-data" href="#/drill/data"><div class="row-t">Analytics maths sprint</div><div class="row-d">Funnels, A/B tests, sample sizes, margins of error, NPS, persistency and APE.</div></a></li>
       <li><a class="row pen-pm" href="#/drill/pm"><div class="row-t">PM and Six Sigma formulas sprint</div><div class="row-d">Earned value, PERT, critical path, takt, Little's Law, DPMO, Cpk and more.</div></a></li>
@@ -481,6 +505,7 @@ function trackTabs(track, tab) {
   const tabs = track === "ai" ? [["learn", "Learn"], ["quiz", "Quiz"], ["buzz", "Buzz & news"]]
     : track === "data" ? [["learn", "Learn"], ["interview", "Interview"], ["quiz", "Quiz"], ["drill", "Drills"]]
       : track === "soft" ? [["guides", "Guides"], ["practice", "Daily practice"], ["learn", "Tips"], ["quiz", "Quiz"]]
+      : track === "mind" ? [["training", "Training"], ["tools", "Tools"], ["learn", "Techniques"], ["quiz", "Quiz"]]
       : [["learn", "Learn"], ["quiz", "Quiz"], ["drill", "Formula drills"]];
   return `<nav class="tabs ${PEN[track]}" aria-label="${esc(trackName(track))} sections">${tabs.map(([k, l]) => `<a href="#/${track}/${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
 }
@@ -495,7 +520,7 @@ function quizLauncher(track) {
   }).join("");
   return `<div class="sheet pen-edge ${PEN[track]}">
       <h2 class="mt0">Mixed quiz</h2>
-      <p class="sub">10 questions from the whole ${esc(trackName(track))} deck, including ${scen} ${track === "soft" ? "real-life" : "interview-style"} scenarios. Wrong answers go back into your review queue.</p>
+      <p class="sub">10 questions from the whole ${esc(trackName(track))} deck, including ${scen} ${track === "soft" || track === "mind" ? "real-life" : "interview-style"} scenarios. Wrong answers go back into your review queue.</p>
       <a class="btn pen wide" href="#/quiz/${enc(`track:${track}`)}">Start a 10-question quiz</a>
       <p class="small" style="margin:10px 0 0">All-time quiz accuracy: ${s.quiz.n ? Math.round((s.quiz.ok / s.quiz.n) * 100) + "%" : "no answers yet"}</p>
     </div>
@@ -531,7 +556,7 @@ function viewTrack(track, tab) {
 }
 
 function viewConsult(tab) {
-  const tabs = [["cases", "Cases"], ["guess", "Guesstimates"], ["toolkit", "Toolkit"], ["math", "Case maths"]];
+  const tabs = [["cases", "Cases"], ["guess", "Guesstimates"], ["numbers", "Numbers"], ["toolkit", "Toolkit"], ["math", "Case maths"]];
   let body = "";
   if (tab === "cases") {
     const groups = {};
@@ -555,6 +580,7 @@ function viewConsult(tab) {
         return `<li><a class="row pen-consult" href="#/guess/${enc(g.id)}"><div class="row-t"><span>${esc(g.title)}</span><span class="small">${r ? `best ${trimNum(r.best, 1)}× off` : ""}</span></div><div class="row-m">${esc(g.type || "")}</div></a></li>`;
       }).join("")}</ul>`;
   } else if (tab === "toolkit") body = libraryHTML("consult");
+  else if (tab === "numbers") body = numbersHTML();
   else body = drillLauncher("math");
   show(`<h1>Consulting</h1><nav class="tabs pen-consult" aria-label="Consulting sections">${tabs.map(([k, l]) => `<a href="#/consult/${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>${body}`, "consult", "pen-consult");
 }
@@ -571,7 +597,7 @@ function viewCard(id) {
     return `<a class="chip ${PEN[rc.track]}" href="#/card/${enc(rc.id)}">${esc(shortTerm(rc.term))}</a>`;
   }).join("");
   const status = b < 0 ? "Not studied yet" : `Box ${b} of 5, ${st.d > Date.now() ? `next review in ${dueIn(st.d)}` : "due now"}`;
-  const tab = c.track === "consult" ? "consult" : c.track;
+  const tab = navTab(c.track);
   const qa = isQA(c);
   const back = qa ? `<a href="#/data/interview">Back to interview questions</a>` : `<a href="${TRACK_HOME[c.track]}">Back to ${esc(trackName(c.track))}</a>`;
   const body = qa ? qaBody(c) : `
@@ -580,7 +606,7 @@ function viewCard(id) {
       <div class="prose">${md(c.def)}</div>
       ${c.why ? `<h3>Why it matters</h3><div class="prose">${md(c.why)}</div>` : ""}
       ${c.ex ? `<h3>Example</h3><div class="prose">${md(c.ex)}</div>` : ""}
-      ${c.f ? `<h3>${c.track === "soft" ? "The structure" : "Formula"}</h3><div class="formula">${esc(c.f)}</div>` : ""}`;
+      ${c.f ? `<h3>${fLabel(c)}</h3><div class="formula">${esc(c.f)}</div>` : ""}`;
   show(`<p class="small mt0">${back}</p>
     <article class="sheet pen-edge ${PEN[c.track]}">
       <div class="kicker">${esc(qa ? c.cat.replace(/^Interview: /, "Interview question: ") : c.cat)}</div>
@@ -601,6 +627,7 @@ function viewCard(id) {
     </article>`, tab, PEN[c.track]);
 }
 
+const fLabel = (c) => (c.track === "soft" ? "The structure" : c.track === "mind" ? "The steps" : "Formula");
 const bullets = (text) => String(text || "").split("\n").map((l) => (/^\s*([-•]|\d+[.)])\s/.test(l) ? l : `- ${l}`)).join("\n");
 function qaBody(c, notes) {
   return `${c.test ? `<h3>What they're testing</h3><div class="prose">${md(c.test)}</div>` : ""}
@@ -662,9 +689,11 @@ function inboxCards() {
 
 function wordsSection() {
   const ready = inboxCards().filter((c) => !St.state().cards[c.id]);
-  return `<h2>Your words</h2><ul class="rows">
+  const fresh = St.state().thoughts.list.filter((t) => t.ins && !t.read).length;
+  return `<h2>Your words and thoughts</h2><ul class="rows">
     ${ready.length ? `<li><a class="row pen-data" href="#/study/inbox"><div class="row-t"><span>${ready.length} new card${ready.length > 1 ? "s" : ""} from your words</span></div><div class="row-d">${esc(ready.slice(0, 4).map((c) => shortTerm(c.term)).join(", "))}${ready.length > 4 ? " and more" : ""}</div></a></li>` : ""}
     <li><a class="row pen-data" href="#/inbox"><div class="row-t">Drop a word</div><div class="row-d">Heard a term you don't know? Save it, and the next refresh turns it into a card.</div></a></li>
+    <li><a class="row pen-ink" href="#/thoughts"><div class="row-t"><span>Thoughts</span>${fresh ? `<span class="small">${fresh} new insight${fresh > 1 ? "s" : ""}</span>` : ""}</div><div class="row-d">Write down a decision, a worry or a topic, and the next refresh thinks it through with you.</div></a></li>
   </ul>`;
 }
 
@@ -689,7 +718,7 @@ function viewInbox() {
     .map((x) => ({ term: x.term, track: x.track, at: (x.at || 0) * 1000, via: "api" }));
   const rows = [...mine, ...others].slice(0, 60).map((it) => `<li class="row word-row"><div><b>${esc(it.term)}</b>
       <div class="row-m">${esc(it.track && it.track !== "auto" ? TRACK_SHORT[it.track] || it.track : "Any track")}${it.at ? `, ${esc(timeAgo(it.at))}` : ""}</div></div>${wordStatus(it)}</li>`).join("");
-  const trackOpts = [["auto", "Let the refresh decide"], ["ai", "AI & Agentic"], ["data", "Data & Business Analysis"], ["consult", "Consulting"], ["pm", "PM, Lean & Six Sigma"], ["soft", "Soft Skills"]]
+  const trackOpts = [["auto", "Let the refresh decide"], ["ai", "AI & Agentic"], ["data", "Data & Business Analysis"], ["consult", "Consulting"], ["pm", "PM, Lean & Six Sigma"], ["soft", "Soft Skills"], ["mind", "Mental Strength"]]
     .map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
   show(`<h1>Drop a word</h1>
     <p class="sub">Heard a term in a meeting, a webinar or the news? Save it here. The next refresh looks it up and turns it into a card with a definition, why it matters and a source.</p>
@@ -798,7 +827,7 @@ function viewSoft(tab) {
   else if (tab === "practice") body = practiceHTML();
   else if (tab === "learn") body = libraryHTML("soft");
   else body = quizLauncher("soft");
-  show(`<h1>${esc(trackName("soft"))}</h1>${trackTabs("soft", tab)}${body}`, "soft", PEN.soft);
+  show(`${growthSwitch("soft")}<h1>${esc(trackName("soft"))}</h1>${trackTabs("soft", tab)}${body}`, "soft", PEN.soft);
 }
 
 function guidesHTML() {
@@ -1049,6 +1078,606 @@ function stopSpeak(full) {
   msg.innerHTML = `${full ? "Time. " : "Stopped. "}Play your recording back once and pick one thing to improve.${p && !logged ? ` <button class="btn pen sm" data-act="speak-log">Log it, +10 XP</button>` : ""}`;
 }
 
+// ---------------------------------------------------------------- mental strength
+function growthSwitch(on) {
+  return `<nav class="switch" aria-label="Soft skills or mental strength">
+    <a href="#/soft" class="pen-soft" ${on === "soft" ? 'aria-current="page"' : ""}>Soft skills</a>
+    <a href="#/mind" class="pen-mind" ${on === "mind" ? 'aria-current="page"' : ""}>Mental strength</a></nav>`;
+}
+
+function viewMind(tab) {
+  let body;
+  if (tab === "training") body = trainingHTML();
+  else if (tab === "tools") body = toolsHTML();
+  else if (tab === "learn") body = `<p class="sub">Techniques from the military, Stoic philosophy, sports psychology and memory research, each with the study behind it. No technique makes anyone unbeatable; together they make you steadier under pressure and quicker to recover.</p>${libraryHTML("mind")}`;
+  else body = quizLauncher("mind");
+  show(`${growthSwitch("mind")}<h1>${esc(trackName("mind"))}</h1>${trackTabs("mind", tab)}${body}`, "soft", PEN.mind);
+}
+
+const PLAN = () => (LIB.mind?.days?.length ? LIB.mind : { blocks: [], days: [] });
+const TOOL_LINKS = {
+  breathe: (m) => [`#/breathe/${m === "sigh" ? "sigh/5" : "box/4"}`, m === "sigh" ? "Open the pacer: cyclic sighing" : "Open the pacer: box breathing"],
+  kims: (m) => [`#/kims/${m || 1}`, `Play Kim's game, level ${m || 1}`],
+  record: (m) => [`#/record/${m === "aar" ? "aar" : "abc"}`, m === "aar" ? "Open an after-action review" : "Open a thought record"],
+  numbers: () => ["#/drill/numbers", "Start a Numbers sprint"],
+};
+function toolButton(spec) {
+  const [tool, mode] = String(spec || "").split(":");
+  if (!TOOL_LINKS[tool]) return "";
+  const [href, label] = TOOL_LINKS[tool](mode);
+  return `<a class="btn ghost pen" href="${href}">${esc(label)}</a>`;
+}
+
+function planDayHTML(d) {
+  const P = PLAN();
+  const M = St.state().mind;
+  const st = St.planState(P.days.length);
+  const done = M.done[d.n];
+  const action = done ? `<p class="small">Done ${esc(shortDate(done))}.</p>`
+    : d.n === st.next && !st.doneToday ? `<div class="btnrow"><button class="btn pen" data-act="plan-done" data-n="${d.n}">Done, +20 XP</button></div>`
+      : d.n === st.next ? `<p class="small">This day unlocks tomorrow. One day at a time beats cramming.</p>`
+        : `<p class="small">Unlocks after day ${d.n - 1}. Reading ahead is fine.</p>`;
+  return `<article class="sheet pen-edge pen-mind plan-day${done ? " done" : ""}">
+    <div class="spread"><span class="kicker">Day ${d.n}: ${esc(P.blocks[d.block] || "")}</span><span class="small">${esc(d.time || "")}</span></div>
+    <h2 class="mt0">${esc(d.title)}</h2>
+    <div class="prose">${md(d.do)}</div>
+    ${d.why ? `<p class="why"><b>Why it works:</b> ${inline(d.why)}</p>` : ""}
+    ${d.cards?.length ? `<div class="chips" style="margin-top:10px">${d.cards.map(cardChip).join("")}</div>` : ""}
+    ${d.tool ? `<div class="btnrow">${toolButton(d.tool)}</div>` : ""}
+    ${d.reflect ? `<label class="lab" for="plan-note">${esc(d.reflect)}</label>
+      <textarea id="plan-note" class="field" rows="3" data-plannote="${d.n}" placeholder="A line or two. Saved on this device only, and included in exports.">${esc(M.notes[d.n] || "")}</textarea>` : ""}
+    ${action}
+  </article>`;
+}
+
+function trainingHTML() {
+  const P = PLAN();
+  if (!P.days.length) return `<p class="empty">The programme arrives with the next content update.</p>`;
+  const M = St.state().mind;
+  const st = St.planState(P.days.length);
+  const next = st.finished ? null : P.days[st.next - 1];
+  const dots = P.days.map((d) => `<li class="${M.done[d.n] ? "got" : d.n === st.next ? "now" : ""}"></li>`).join("");
+  const lead = st.finished
+    ? `<h3>You finished all ${P.days.length} days.</h3>
+       <p class="sub">Keep what worked: a breathing reset before hard moments, an after-action review each week and an evening review. You can run the programme again; your reflections stay.</p>
+       <div class="btnrow"><button class="btn ghost pen" data-act="plan-restart">Start again from day 1</button></div>`
+    : st.doneToday ? `<h3>Today's training is done.</h3><p class="sub" style="margin:0">Tomorrow: <b>${esc(next.title)}</b>. The tools are open any time.</p>` : "";
+  const blocks = P.blocks.map((b, i) => `<h3>${esc(b)}</h3><ul class="rows">${P.days.filter((d) => d.block === i).map((d) => {
+    const status = M.done[d.n] ? "Done" : d.n === st.next ? (st.doneToday ? "Tomorrow" : "Today") : "";
+    return `<li><a class="row pen-mind${M.done[d.n] ? " read" : ""}" href="#/mind/day/${d.n}"><div class="row-t"><span>${d.n}. ${esc(d.title)}</span>${status ? `<span class="small">${status}</span>` : ""}</div></a></li>`;
+  }).join("")}</ul>`).join("");
+  return `<section class="sheet pen-edge pen-mind">
+      <div class="spread"><span class="kicker">${P.days.length}-day programme</span><span class="small">${st.count} of ${P.days.length} done</span></div>
+      <ol class="plan-dots" aria-hidden="true">${dots}</ol>
+      <p class="small" style="margin:0">One drill a day, 5 to 15 minutes, in blocks of six: ${esc(P.blocks.map((b) => b.charAt(0).toLowerCase() + b.slice(1)).join(", "))}.</p>
+      ${lead}
+    </section>
+    ${next && !st.doneToday ? `<h2>Today's training</h2>${planDayHTML(next)}` : ""}
+    <h2>All ${P.days.length} days</h2>
+    <p class="small">A new day unlocks each calendar day after you finish the one before. Read ahead any time.</p>
+    ${blocks}`;
+}
+
+function viewPlanDay(n) {
+  const P = PLAN();
+  const d = P.days.find((x) => x.n === n);
+  if (!d) return show(`<p class="empty">There's no day ${n}. <a href="#/mind">Back to the programme</a></p>`, "soft", PEN.mind);
+  show(`<p class="small mt0"><a href="#/mind/training">The programme</a></p>${planDayHTML(d)}
+    <div class="spread small" style="margin-top:12px">${n > 1 ? `<a href="#/mind/day/${n - 1}">Day ${n - 1}</a>` : "<span></span>"}${n < P.days.length ? `<a href="#/mind/day/${n + 1}">Day ${n + 1}</a>` : ""}</div>`, "soft", PEN.mind);
+}
+
+function mindSection() {
+  const P = PLAN();
+  if (!P.days.length) return "";
+  const st = St.planState(P.days.length);
+  const d = st.finished ? null : P.days[st.next - 1];
+  const body = st.finished ? `<p class="mt0">Programme complete. Keep your playbook going: breathe before hard moments and review each week.</p>`
+    : st.doneToday ? `<p class="mt0">Today's training is done. Tomorrow: <b>${esc(d.title)}</b>.</p>`
+      : `<h3 class="mt0">${esc(d.title)}</h3><p class="sub" style="margin:0">${esc(firstSentence(d.do.replace(/\n- /g, "; "), 150))}</p>`;
+  return `<h2>Mental strength</h2>
+    <section class="sheet pen-edge pen-mind">
+      <div class="spread"><span class="kicker">${st.finished ? "All days done" : `Day ${st.next} of ${P.days.length}`}</span><span class="small">${st.count} done</span></div>
+      ${body}
+      <div class="btnrow">${d && !st.doneToday ? `<a class="btn pen sm" href="#/mind/day/${d.n}">Start day ${d.n}</a>` : `<a class="btn ghost pen sm" href="#/mind/tools">Open the tools</a>`}
+        <a class="btn ghost pen sm" href="#/breathe/box/2">Breathe for 2 minutes</a></div>
+    </section>`;
+}
+
+function toolsHTML() {
+  const M = St.state().mind;
+  const best = [3, 2, 1].find((l) => M.kims.best[l] !== undefined);
+  const n = (k) => M.recs.filter((r) => r.kind === k).length;
+  return `<p class="sub">Short drills for any time. The programme uses each of them.</p>
+    <ul class="rows">
+      <li><a class="row pen-mind" href="#/breathe/box/2"><div class="row-t"><span>Box breathing</span>${M.breaths ? `<span class="small">${M.breaths} session${M.breaths === 1 ? "" : "s"}</span>` : ""}</div><div class="row-d">In 4, hold 4, out 4, hold 4. Steadies you before a hard moment.</div></a></li>
+      <li><a class="row pen-mind" href="#/breathe/sigh/2"><div class="row-t">Cyclic sighing</div><div class="row-d">A full breath in, a short top-up, a long breath out. The fastest way to calm down.</div></a></li>
+      <li><a class="row pen-mind" href="#/kims/${best || 1}"><div class="row-t"><span>Kim's game</span>${best ? `<span class="small">best ${M.kims.best[best]}/${KIMS_LEVELS[best].n} at level ${best}</span>` : ""}</div><div class="row-d">Study the objects, then pick out the ones you saw. Trains attention and memory.</div></a></li>
+      <li><a class="row pen-mind" href="#/record/abc"><div class="row-t"><span>Thought record</span>${n("abc") ? `<span class="small">${n("abc")} saved</span>` : ""}</div><div class="row-d">What happened, what you told yourself, what it led to. Untangles a moment that upset you.</div></a></li>
+      <li><a class="row pen-mind" href="#/record/aar"><div class="row-t"><span>After-action review</span>${n("aar") ? `<span class="small">${n("aar")} saved</span>` : ""}</div><div class="row-d">The Army's four-question debrief, for any event, good or bad.</div></a></li>
+      <li><a class="row pen-ink" href="#/thoughts"><div class="row-t">Thoughts</div><div class="row-d">Write down what's on your mind; the next refresh thinks it through with you.</div></a></li>
+      <li><a class="row pen-consult" href="#/drill/numbers"><div class="row-t">Numbers sprint</div><div class="row-d">Retrieval practice on the figures every guesstimate needs.</div></a></li>
+      <li><a class="row pen-soft" href="#/speak"><div class="row-t">Speak for 60 seconds</div><div class="row-d">Pressure practice: a random topic and a timer.</div></a></li>
+    </ul>`;
+}
+
+// ---------- breathing pacer
+const BREATH = {
+  box: {
+    name: "Box breathing", blurb: "In through your nose for 4, hold for 4, out for 4, hold for 4.", card: "mind:box-breathing",
+    phases: [["in", "Breathe in", 4], ["hold", "Hold", 4], ["out", "Breathe out", 4], ["rest", "Hold", 4]],
+    tips: ["Breathe low into your belly rather than your chest.", "Use it to focus: before a pitch, an exam or a difficult call.", "If four counts feel long, it's fine to breathe a little faster at first."],
+  },
+  sigh: {
+    name: "Cyclic sighing", blurb: "A full breath in through your nose, a short top-up breath, then a long, slow breath out through your mouth.", card: "soft:physiological-sigh",
+    phases: [["in", "Breathe in through your nose", 3], ["top", "Top up: one more short breath in", 1], ["out", "Long, slow breath out through your mouth", 6]],
+    tips: ["Make the breath out at least twice as long as the breaths in.", "Use it to calm down: after a heated call, or when your mind races at night.", "Five minutes a day lifted mood more than box breathing or mindfulness meditation in a 2023 Stanford trial."],
+  },
+};
+const breathLen = (B, mins) => {
+  const cycle = B.phases.reduce((a, p) => a + p[2], 0);
+  return { cycle, total: Math.max(1, Math.round((mins * 60) / cycle)) * cycle };
+};
+
+function viewBreathe(mode, mins) {
+  const B = BREATH[mode];
+  UI.breathe = { mode, mins };
+  const { total } = breathLen(B, mins);
+  show(`<p class="small mt0"><a href="#/mind/tools">Tools</a></p>
+    <h1>${esc(B.name)}</h1>
+    <div class="chips">${Object.entries(BREATH).map(([k, b]) => `<a class="chip" href="#/breathe/${k}/${mins}" ${k === mode ? 'aria-current="true"' : ""}>${esc(b.name)}</a>`).join("")}</div>
+    <section class="sheet pen-edge pen-mind pacer" style="margin-top:12px">
+      <div class="pacer-ring" id="pacer" data-phase="ready" aria-hidden="true"><div class="pacer-fill"></div><span class="pacer-count" id="pacer-count"></span></div>
+      <p class="pacer-say" id="pacer-say" aria-live="polite">${esc(B.blurb)}</p>
+      <div class="clock sm" id="pacer-left" role="timer" aria-live="off">${mmss(total)}</div>
+      <div class="chips center" role="group" aria-label="Length">${[1, 2, 4, 5].map((m) => `<a class="chip" href="#/breathe/${mode}/${m}" ${m === mins ? 'aria-current="true"' : ""}>${m} min</a>`).join("")}</div>
+      <div class="btnrow"><button class="btn pen" id="pacer-go" data-act="breathe-start">Start</button></div>
+      ${typeof navigator.vibrate === "function" ? `<label class="small check"><input type="checkbox" data-buzz ${UI.buzz ? "checked" : ""}> Vibrate at each change, so you can close your eyes</label>` : ""}
+    </section>
+    <h2>Tips</h2>
+    <div class="prose"><ul>${B.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>
+    <div class="chips">${cardChip(B.card)}${cardChip("mind:inverted-u-of-arousal")}</div>`, "soft", PEN.mind);
+}
+
+function startBreathe() {
+  clearInterval(TICK);
+  const { mode, mins } = UI.breathe;
+  const B = BREATH[mode];
+  const { cycle, total } = breathLen(B, mins);
+  const ring = document.getElementById("pacer"), say = document.getElementById("pacer-say");
+  const left = document.getElementById("pacer-left"), count = document.getElementById("pacer-count"), go = document.getElementById("pacer-go");
+  if (!ring || !go) return;
+  go.textContent = "Stop";
+  go.dataset.act = "breathe-stop";
+  const t0 = Date.now();
+  let last = "";
+  const tick = () => {
+    const el = (Date.now() - t0) / 1000;
+    if (el >= total) { stopBreathe(true); return; }
+    let t = el % cycle, i = 0;
+    while (i < B.phases.length - 1 && t >= B.phases[i][2]) { t -= B.phases[i][2]; i++; }
+    const [key, label, len] = B.phases[i];
+    const id = `${Math.floor(el / cycle)}-${i}`;
+    if (id !== last) {
+      last = id;
+      ring.style.setProperty("--dur", `${len}s`);
+      ring.dataset.phase = key;
+      say.textContent = label;
+      if (UI.buzz) { try { navigator.vibrate(key === "in" ? 70 : 35); } catch { /* not allowed here */ } }
+    }
+    count.textContent = String(Math.max(1, Math.ceil(len - t)));
+    left.textContent = mmss(Math.ceil(total - el));
+  };
+  tick();
+  TICK = setInterval(tick, 100);
+}
+
+function stopBreathe(full) {
+  clearInterval(TICK);
+  TICK = null;
+  const ring = document.getElementById("pacer"), say = document.getElementById("pacer-say");
+  const count = document.getElementById("pacer-count"), go = document.getElementById("pacer-go");
+  if (!ring || !go) return;
+  ring.dataset.phase = "ready";
+  count.textContent = "";
+  go.textContent = "Go again";
+  go.dataset.act = "breathe-start";
+  if (full) {
+    const xp = St.breathDone();
+    say.textContent = `Done.${xp ? ` +${xp} XP.` : ""} Notice how you feel now compared with when you started.`;
+  } else say.textContent = "Stopped. Even a minute helps. Finish a full session to log it.";
+}
+
+// ---------- Kim's game
+const KIMS = [["🔑", "Key"], ["⌚", "Watch"], ["📎", "Paper clip"], ["🧭", "Compass"], ["🔦", "Torch"], ["📱", "Phone"], ["🎧", "Headphones"],
+  ["🧲", "Magnet"], ["✂️", "Scissors"], ["🖊️", "Pen"], ["📕", "Book"], ["🕯️", "Candle"], ["🔋", "Battery"], ["💡", "Light bulb"],
+  ["🧪", "Test tube"], ["🧵", "Thread"], ["🧩", "Puzzle piece"], ["🎲", "Dice"], ["🍋", "Lemon"], ["🌶️", "Chilli"], ["🥕", "Carrot"],
+  ["🍄", "Mushroom"], ["🌵", "Cactus"], ["🐚", "Shell"], ["⚓", "Anchor"], ["🎈", "Balloon"], ["🔔", "Bell"], ["⏳", "Hourglass"],
+  ["🧸", "Teddy bear"], ["🎯", "Target"], ["📌", "Pin"], ["🧤", "Gloves"], ["🎒", "Backpack"], ["👓", "Glasses"], ["🧢", "Cap"],
+  ["🔧", "Spanner"], ["🔨", "Hammer"], ["💍", "Ring"], ["📷", "Camera"], ["🔭", "Telescope"], ["🥚", "Egg"], ["🍌", "Banana"],
+  ["🍇", "Grapes"], ["🌻", "Sunflower"], ["☂️", "Umbrella"], ["🎸", "Guitar"], ["⚽", "Football"], ["🚲", "Bicycle"], ["✈️", "Plane"],
+  ["📦", "Parcel"], ["✉️", "Envelope"], ["🧷", "Safety pin"], ["🧊", "Ice cube"], ["🪁", "Kite"], ["🧮", "Abacus"], ["🧳", "Suitcase"]];
+const KIMS_LEVELS = { 1: { n: 8, secs: 40 }, 2: { n: 12, secs: 50 }, 3: { n: 16, secs: 60 } };
+const kimsVerdict = (score, n) => (score >= n ? "Perfect recall."
+  : score >= n * 0.75 ? "Sharp. Try the next level."
+    : score >= n * 0.5 ? "Solid. Grouping the objects helps you hold more."
+      : "Keep at it: name each object silently as you study, then link them into a story.");
+
+function newKims(level) {
+  const L = KIMS_LEVELS[level];
+  const order = shuffle(KIMS.map((_, i) => i));
+  const shown = order.slice(0, L.n);
+  SESSION = { kind: "kims", level, phase: "study", shown, grid: shuffle([...shown, ...order.slice(L.n, L.n * 2)]), picked: new Set(), end: Date.now() + L.secs * 1000 };
+}
+
+function viewKims(level) {
+  const L = KIMS_LEVELS[level];
+  if (!SESSION || SESSION.kind !== "kims" || SESSION.level !== level) SESSION = { kind: "kims", level, phase: "ready" };
+  const K = SESSION;
+  const best = St.state().mind.kims.best[level];
+  let body;
+  if (K.phase === "ready") {
+    body = `<p>You'll see <b>${L.n} objects</b> for <b>${L.secs} seconds</b>. Then pick them out from a grid of ${L.n * 2}.</p>
+      <p class="small">Name each one silently, group them (tools, food, things you wear) or link them into a quick story. A wrong pick costs a point, so don't guess wildly.</p>
+      <div class="btnrow"><button class="btn pen" data-act="kims-start">Start</button></div>
+      <p class="small">${best !== undefined ? `Your best at this level: ${best}/${L.n}.` : "No score at this level yet."}</p>`;
+  } else if (K.phase === "study") {
+    body = `<div class="spread"><b>Memorise these</b><span class="clock sm" id="kims-left" role="timer" aria-live="off">${mmss(Math.ceil((K.end - Date.now()) / 1000))}</span></div>
+      <ul class="kims-grid" aria-label="Objects to remember">${K.shown.map((i) => `<li><span role="img" aria-label="${esc(KIMS[i][1])}">${KIMS[i][0]}</span></li>`).join("")}</ul>
+      <div class="btnrow"><button class="btn ghost pen" data-act="kims-ready">I'm ready</button></div>`;
+  } else {
+    const done = K.phase === "done";
+    const shown = new Set(K.shown);
+    body = `<div class="spread"><b>${done ? `Score: ${K.score}/${L.n}` : `Pick the ${L.n} you saw`}</b><span class="small" id="kims-n">${done ? `${K.hits} right, ${K.wrong} wrong` : `${K.picked.size} picked`}</span></div>
+      <ul class="kims-grid pick">${K.grid.map((i) => {
+        const on = K.picked.has(i);
+        const cls = done ? (shown.has(i) ? (on ? " hit" : " miss") : on ? " bad" : "") : "";
+        return `<li><button class="kims-item${cls}" data-act="kims-pick" data-i="${i}" aria-pressed="${on}" aria-label="${esc(KIMS[i][1])}" ${done ? "disabled" : ""}>${KIMS[i][0]}</button></li>`;
+      }).join("")}</ul>
+      ${done ? `<p class="small">Solid green: seen and picked. Dashed: seen but missed. Red: picked but not shown.</p>
+        <p>${K.best ? "New personal best. " : ""}${kimsVerdict(K.score, L.n)}</p>
+        <div class="btnrow"><button class="btn pen" data-act="kims-start">Play again</button>${level < 3 ? `<a class="btn ghost pen" href="#/kims/${level + 1}">Try level ${level + 1}</a>` : ""}</div>`
+      : `<div class="btnrow"><button class="btn pen" data-act="kims-check">Check</button></div>`}`;
+  }
+  show(`<p class="small mt0"><a href="#/mind/tools">Tools</a></p><h1>Kim's game</h1>
+    <div class="chips">${[1, 2, 3].map((l) => `<a class="chip" href="#/kims/${l}" ${l === level ? 'aria-current="true"' : ""}>Level ${l}: ${KIMS_LEVELS[l].n}</a>`).join("")}</div>
+    <section class="sheet pen-edge pen-mind kims" style="margin-top:12px">${body}</section>
+    <div class="chips" style="margin-top:12px">${cardChip("mind:kim-s-game")}${cardChip("mind:chunking-for-memory")}${cardChip("mind:memory-palace")}</div>`, "soft", PEN.mind);
+  if (K.phase === "study") {
+    TICK = setInterval(() => {
+      const left = Math.max(0, K.end - Date.now());
+      const el = document.getElementById("kims-left");
+      if (el) el.textContent = mmss(Math.ceil(left / 1000));
+      if (left <= 0 && SESSION === K) { K.phase = "pick"; render(); }
+    }, 250);
+  }
+}
+
+function checkKims() {
+  const K = SESSION;
+  if (K?.kind !== "kims" || K.phase !== "pick") return;
+  const shown = new Set(K.shown);
+  K.hits = [...K.picked].filter((i) => shown.has(i)).length;
+  K.wrong = K.picked.size - K.hits;
+  K.score = Math.max(0, K.hits - K.wrong);
+  K.best = St.kimsDone(K.level, K.score);
+  K.phase = "done";
+  render();
+}
+
+// ---------- thought record and after-action review
+const TRAPS = ["Jumping to conclusions", "Mind reading", "Catastrophising", "Always or never", "Everything is ruined", "Blaming myself", "Blaming others"];
+const RECORDS = {
+  abc: {
+    name: "Thought record", card: "mind:abc-model", first: "a",
+    blurb: "Untangle a moment that upset you. It follows Albert Ellis's ABC model, which the US Army teaches as ATC: the event, what you told yourself, and what it led to.",
+    fields: [["a", "What happened?", "Just the facts, as a camera would have seen it."],
+      ["b", "What did you tell yourself?", "The thoughts that went through your head, word for word."],
+      ["c", "How did you feel, and what did you do?", "Feelings, and what you did or wanted to do."],
+      ["traps", "Any thinking traps?", ""],
+      ["d", "A more balanced thought", "What would you say to a friend in the same spot?"],
+      ["e", "One next step", "Something small you'll actually do."]],
+  },
+  aar: {
+    name: "After-action review", card: "mind:after-action-review", first: "plan",
+    blurb: "The US Army's no-blame debrief. Use it after anything that matters, good or bad.",
+    fields: [["plan", "What was supposed to happen?", ""], ["real", "What actually happened?", ""],
+      ["why", "Why was there a difference?", "Causes, not blame."], ["keep", "What will you keep doing?", ""], ["change", "What will you change next time?", ""]],
+  },
+};
+
+function viewRecord(kind) {
+  const R = RECORDS[kind];
+  UI.recKind = kind;
+  const draft = (UI.rec[kind] ||= { traps: [] });
+  const recs = St.state().mind.recs.filter((r) => r.kind === kind);
+  const fields = R.fields.map(([k, label, hint]) => (k === "traps"
+    ? `<fieldset class="traps"><legend class="lab">${esc(label)}</legend><div class="chips">${TRAPS.map((t) => `<button class="chip" type="button" data-act="rec-trap" data-trap="${esc(t)}" aria-pressed="${draft.traps.includes(t)}">${esc(t)}</button>`).join("")}</div></fieldset>`
+    : `<label class="lab" for="rec-${k}">${esc(label)}</label>${hint ? `<p class="small hint">${esc(hint)}</p>` : ""}<textarea id="rec-${k}" class="field" rows="2" data-rec="${kind}" data-k="${k}">${esc(draft[k] || "")}</textarea>`)).join("");
+  const past = recs.map((r) => {
+    const has = ([k]) => (k === "traps" ? r.f.traps?.length : r.f[k]);
+    return `<details class="rec"><summary><b>${esc(fmtStamp(r.at))}</b> <span>${esc(firstSentence(r.f[R.first] || "", 70))}</span></summary>
+      <dl>${R.fields.filter(has).map(([k, label]) => `<dt>${esc(label)}</dt><dd>${esc(k === "traps" ? r.f.traps.join(", ") : r.f[k])}</dd>`).join("")}</dl>
+      <button class="btn sm ghost" data-act="rec-del" data-id="${esc(r.id)}">Delete</button></details>`;
+  }).join("");
+  show(`<p class="small mt0"><a href="#/mind/tools">Tools</a></p>
+    <h1>${esc(R.name)}</h1>
+    <div class="chips">${Object.entries(RECORDS).map(([k, r]) => `<a class="chip" href="#/record/${k}" ${k === kind ? 'aria-current="true"' : ""}>${esc(r.name)}</a>`).join("")}</div>
+    <p class="sub" style="margin-top:10px">${esc(R.blurb)}</p>
+    <section class="sheet pen-edge pen-mind record">${fields}
+      <div class="btnrow"><button class="btn pen" data-act="rec-save" data-kind="${kind}">Save it</button></div>
+      <p class="small">Saved on this device only, and included in exports. The first one each day earns 10 XP.</p>
+    </section>
+    <div class="chips" style="margin-top:12px">${cardChip(R.card)}${kind === "abc" ? cardChip("mind:thinking-traps") : cardChip("pm:lessons-learned")}</div>
+    ${past ? `<h2>Saved (${recs.length})</h2>${past}` : ""}`, "soft", PEN.mind);
+}
+
+function saveRecord(kind) {
+  const R = RECORDS[kind];
+  const d = UI.rec[kind] || { traps: [] };
+  const f = {};
+  for (const [k] of R.fields) {
+    if (k === "traps") { if (d.traps?.length) f.traps = d.traps.slice(); }
+    else if ((d[k] || "").trim()) f[k] = d[k].trim().slice(0, 2000);
+  }
+  if (!f[R.first]) { toast(kind === "abc" ? "Start with what happened" : "Start with what was supposed to happen"); return; }
+  St.addRecord(kind, f);
+  UI.rec[kind] = { traps: [] };
+  toast("Saved");
+  render();
+}
+
+// ---------------------------------------------------------------- fingertip numbers
+const numberPool = (field) => (LIB.numbers || []).filter((g) => !field || g.field === field)
+  .flatMap((g) => g.items.filter((i) => i.n).map((i) => ({ ...i, field: g.field })));
+const numberSprint = (field) => sample(Math.random, numberPool(field), 10)
+  .map((i) => ({ ...numberQuestion(i, Math.random), lvl: 2, track: "consult", drill: true }));
+
+function numbersList() {
+  const q = UI.q.numbers.trim().toLowerCase();
+  const sel = UI.topic.numbers;
+  const html = (LIB.numbers || []).filter((g) => !sel || g.field === sel).map((g) => {
+    const items = g.items.filter((i) => !q || `${i.label} ${i.v} ${i.note || ""} ${g.field}`.toLowerCase().includes(q));
+    if (!items.length) return "";
+    return `<h2>${esc(g.field)}</h2><ul class="rows nums">${items.map((i) => `<li><details class="num pen-consult"><summary><span class="num-l">${esc(i.label)}</span><span class="num-v">${esc(i.v)}</span></summary>
+      ${i.note ? `<p>${esc(i.note)}</p>` : ""}<p class="small">${esc([i.asof, i.src ? `Source: ${i.src}` : ""].filter(Boolean).join(". "))}</p></details></li>`).join("")}</ul>`;
+  }).join("");
+  return html || `<p class="empty">No numbers match "${esc(UI.q.numbers)}".</p>`;
+}
+
+function numbersHTML() {
+  const fields = LIB.numbers || [];
+  if (!fields.length) return `<p class="empty">Numbers arrive with the next content update.</p>`;
+  const sel = UI.topic.numbers;
+  const best = St.state().drills.best.numbers;
+  const total = fields.reduce((a, g) => a + g.items.length, 0);
+  const chips = ["", ...fields.map((g) => g.field)].map((f) => `<button class="chip" aria-pressed="${f === sel}" data-act="topic" data-set="numbers" data-topic="${esc(f)}">${f ? esc(f) : "All fields"}</button>`).join("");
+  return `<p class="sub">The figures guesstimates start from: people, money, markets, transport, energy and food, the world, and units. In an interview, say the number, the year and that it's approximate.</p>
+    <div class="sheet pen-edge pen-consult">
+      <h2 class="mt0">Numbers sprint</h2>
+      <p class="sub">10 questions from ${numberPool(sel).length} figures: pick the closest value. Recalling beats rereading. Score 8 or more for a 20 XP bonus.</p>
+      <div class="chips">${chips}</div>
+      <div class="btnrow"><a class="btn pen" href="#/drill/${enc(sel ? `numbers:${sel}` : "numbers")}">Start the sprint</a></div>
+      <p class="small" style="margin:10px 0 0">${best ? `Personal best: ${best.score}/10 in ${mmss(best.secs)}` : "No sprint finished yet."}</p>
+    </div>
+    <label class="sr-only" for="num-search">Search the numbers</label>
+    <input id="num-search" class="field" style="margin-top:14px" type="search" placeholder="Search ${total} numbers" value="${esc(UI.q.numbers)}" data-numsearch autocomplete="off">
+    <div id="num-list">${numbersList()}</div>
+    <p class="small" style="margin-top:12px">Checked December 2026. Tap a number for context and its source.</p>`;
+}
+
+// ---------------------------------------------------------------- thoughts
+const TK = "psai.tk"; // the key that seals thoughts: this device only, never exported
+const tkGet = () => { try { return localStorage.getItem(TK) || ""; } catch { return ""; } };
+function tkSet(v) {
+  try { if (v) localStorage.setItem(TK, v); else localStorage.removeItem(TK); } catch { /* storage blocked */ }
+  UI.kcv = null;
+}
+const MODES = [["think", "Think it through"], ["decide", "Help me decide"], ["plan", "Make a plan"], ["learn", "Explain a topic"], ["challenge", "Challenge me"]];
+const MODE_ASK = {
+  think: "Help me think this through: what's really going on, and what matters most?",
+  decide: "Help me decide: lay out the options, the criteria and the trade-offs, and say what you'd do.",
+  plan: "Help me make a plan: the goal, the constraints, the first steps and how I'll know it's working.",
+  learn: "Help me understand this topic: the core ideas, how they connect, and how to learn it fast.",
+  challenge: "Challenge my thinking: find the weak spots and give me the strongest counter-arguments.",
+};
+const modeName = (m) => (MODES.find(([k]) => k === m) || MODES[0])[1];
+const MAX_THOUGHT = 1500;
+
+function claudeThink(text, mode, ins) {
+  const p = ins
+    ? `I wrote this down: "${text}"\n\nA first take on it: ${ins.summary}\n\nGo deeper: challenge that take, add what it misses, and help me decide what to do this week.`
+    : `${MODE_ASK[mode] || MODE_ASK.think}\n\n"${text}"\n\nSeparate facts from assumptions, look at it from a few angles, point out any thinking traps, and finish with concrete next steps for this week.`;
+  return "https://claude.ai/new?q=" + enc(p);
+}
+function openExternal(url) {
+  const app = android();
+  if (app) app.bridge.openExternal(url);
+  else window.open(url, "_blank", "noopener");
+}
+
+async function ensureKcv() {
+  const key = tkGet();
+  if (!key) return null;
+  if (UI.kcv?.key === key) return UI.kcv.v;
+  try {
+    const v = await Vault.kcv(key);
+    UI.kcv = { key, v };
+    return v;
+  } catch { return null; }
+}
+
+function keyStatus(key) {
+  const mine = UI.kcv?.key === key ? UI.kcv.v : null;
+  if (!THOUGHTS) return { ok: false, text: "Couldn't check the repository's key right now. Check again when you're online." };
+  if (!THOUGHTS.kcv) return { ok: false, text: "Waiting for the THOUGHTS_KEY secret. Once it's added, the next refresh confirms it here." };
+  if (!mine) return { ok: false, text: "Checking the key…" };
+  if (THOUGHTS.kcv === mine) return { ok: true, text: "Connected: the repository has this device's key." };
+  return { ok: false, text: "The repository's key is different from this device's. Copy this key into THOUGHTS_KEY again, or paste the key you used before." };
+}
+
+function thoughtStatus(t) {
+  if (t.ins) return `<span class="chip static${t.read ? "" : " hot"}">${t.read ? "Insight" : "New insight"}</span>`;
+  if (t.err === "key") return `<span class="chip static bad">Sealed with another key</span>`;
+  if (t.err) return `<span class="chip static bad">Couldn't be read</span>`;
+  if (t.via === "api") return `<span class="chip static">Waiting for the refresh</span>`;
+  return `<button class="chip" data-act="th-open" data-id="${esc(t.id)}">Not sent yet? Open GitHub</button>`;
+}
+
+function viewThoughts() {
+  const key = tkGet();
+  if (key && UI.kcv?.key !== key) ensureKcv().then(() => { if (location.hash === "#/thoughts") render(); });
+  const list = St.state().thoughts.list;
+  const rows = list.map((t) => `<li class="row pen-ink th-row"><div><a class="row-t" href="#/thought/${enc(t.id)}">${esc(t.ins?.title || firstSentence(t.text, 80))}</a>
+      <div class="row-m">${esc(modeName(t.mode))}, ${esc(timeAgo(t.at))}</div></div>${thoughtStatus(t)}</li>`).join("");
+  let setup;
+  if (!key) {
+    setup = `<section class="sheet pen-edge pen-ink">
+      <h2 class="mt0">Set up once</h2>
+      <p class="sub">Each thought is sealed on this device before it leaves, so the public repository only ever stores scrambled text. Only your key opens it.</p>
+      <ol class="setup">
+        <li>Create a key on this device.</li>
+        <li>Copy it into the repository's secrets as <b>THOUGHTS_KEY</b>.</li>
+        <li>Optional: add <b>ANTHROPIC_API_KEY</b> too for full insights written by Claude. Without it you get a structured breakdown with related cards, and a one-tap way to think it through with Claude.</li>
+      </ol>
+      <div class="btnrow"><button class="btn pen" data-act="tk-new">Create my key</button></div>
+      <details class="bk"><summary>Already have a key from another device?</summary>
+        <label class="lab" for="tk-paste">Paste it here</label>
+        <input id="tk-paste" class="field mono" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="43 letters, digits, - and _">
+        <div class="btnrow"><button class="btn ghost" data-act="tk-paste">Use this key</button></div>
+      </details>
+    </section>`;
+  } else {
+    const ks = keyStatus(key);
+    const engine = THOUGHTS?.engine === "claude" ? "Insights are written by Claude." : "Insights are structured breakdowns with related cards. Add an ANTHROPIC_API_KEY secret for full insights written by Claude.";
+    setup = `<details class="bk sheet keybox"${ks.ok ? "" : " open"}><summary><b>Key and setup</b>${ks.ok ? ": connected" : ""}</summary>
+      <p class="small${ks.ok ? "" : " warn"}">${esc(ks.text)}</p>
+      <p class="small">${esc(engine)}</p>
+      <label class="lab" for="tk-show">This device's key</label>
+      <div class="keyrow"><input id="tk-show" class="field mono" type="${UI.showKey ? "text" : "password"}" readonly value="${esc(key)}"><button class="btn sm ghost" data-act="tk-toggle">${UI.showKey ? "Hide" : "Show"}</button></div>
+      <div class="btnrow"><button class="btn ghost pen" data-act="tk-copy">Copy the key</button><a class="btn ghost" href="${REPO}/settings/secrets/actions/new" target="_blank" rel="noopener">Add it on GitHub</a></div>
+      <p class="small">On GitHub, name the secret <b>THOUGHTS_KEY</b>, paste the key and tap Add secret. Keep the key private: anyone who has it could read your insights. It isn't included in exports, so keep a copy in a password manager to use on another device.</p>
+      <div class="btnrow"><button class="btn ghost sm" data-act="th-check">Check again</button><button class="btn ghost sm danger" data-act="tk-remove">Remove the key from this device</button></div>
+    </details>`;
+  }
+  const compose = key ? `<section class="sheet pen-edge pen-ink">
+      <label class="lab mt0" for="th-text">What's on your mind?</label>
+      <textarea id="th-text" class="field" rows="5" maxlength="${MAX_THOUGHT}" data-thdraft placeholder="A decision, a worry, a plan or a topic. For example: should I take the offer now or wait a year?">${esc(UI.thDraft)}</textarea>
+      <div class="chips" role="group" aria-label="What kind of help" style="margin-top:10px">${MODES.map(([k, l]) => `<button class="chip" data-act="th-mode" data-mode="${k}" aria-pressed="${UI.thMode === k}">${l}</button>`).join("")}</div>
+      <div class="btnrow"><button class="btn pen" data-act="th-send">Send for insights</button><button class="btn ghost" data-act="th-claude-now">Ask Claude now</button></div>
+      <p class="small" style="margin:10px 0 0">${ghToken() ? "Sends straight to the repository, sealed. Insights usually arrive within a few minutes."
+        : "Opens GitHub with the sealed text filled in: tap <b>Submit new issue</b> there. To send without leaving the app, add a token under Drop a word."}</p>
+    </section>` : "";
+  show(`<h1>Thoughts</h1>
+    <p class="sub">Write down a decision, a worry, a plan or a topic. The next refresh rationalises it and sends back insights: the real question, angles, assumptions to test, risks and next steps.</p>
+    ${compose}${setup}
+    <div class="spread"><h2>Your thoughts</h2>${key ? `<button class="btn sm ghost" data-act="th-check">Check for insights</button>` : ""}</div>
+    ${rows ? `<ul class="rows">${rows}</ul>` : `<p class="sub">Nothing yet. Thoughts you send appear here with their insights.</p>`}`, "today", "pen-ink");
+}
+
+async function sendThought() {
+  const key = tkGet();
+  if (!key) return toast("Create your key first");
+  const text = (document.getElementById("th-text")?.value || "").trim();
+  if (text.length < 3) return toast("Write a little more first");
+  const mode = UI.thMode || "think";
+  const id = Vault.newId();
+  const at = Date.now();
+  let body;
+  try {
+    const token = await Vault.seal(key, { text: text.slice(0, MAX_THOUGHT), mode, at });
+    body = ["<!-- psai-thought -->", "Sealed in the app: only the THOUGHTS_KEY secret can open it.", `id: ${id}`, `kcv: ${await Vault.kcv(key)}`, "", token].join("\n");
+  } catch { return toast("This browser can't seal thoughts. Update it, or use the Android app."); }
+  const gh = ghToken();
+  let issue = null, problem = "";
+  if (gh) {
+    const btn = $view.querySelector('[data-act="th-send"]');
+    if (btn) { btn.disabled = true; btn.textContent = "Sending…"; }
+    try {
+      const r = await fetch(`https://api.github.com/repos/${REPO_SLUG}/issues`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${gh}`, Accept: "application/vnd.github+json", "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "Thought", body }),
+      });
+      if (r.ok) issue = (await r.json()).number;
+      else problem = r.status === 401 || r.status === 403 ? "GitHub didn't accept the token." : `GitHub answered ${r.status}.`;
+    } catch { problem = "Couldn't reach GitHub."; }
+  }
+  St.addThought({ id, text: text.slice(0, MAX_THOUGHT), mode, at, via: issue ? "api" : "link", ...(issue ? { issue } : { body }) });
+  UI.thDraft = "";
+  render();
+  if (issue) toast("Sent, sealed. Insights usually arrive within a few minutes.", 4000);
+  else {
+    openExternal(`${REPO}/issues/new?title=Thought&body=${enc(body)}`);
+    toast(`${problem ? `${problem} ` : ""}GitHub opens with the sealed thought filled in: tap Submit new issue`, 5000);
+  }
+}
+
+/** Open insights from data/thoughts.json with this device's key. Thoughts sent from another device with the same key join the list. */
+async function syncThoughts() {
+  const key = tkGet();
+  if (!key || !THOUGHTS?.items?.length || !Vault.supported()) return 0;
+  const T = St.state().thoughts;
+  let fresh = 0;
+  for (const it of THOUGHTS.items) {
+    if (!it?.id || T.gone.includes(it.id)) continue;
+    const t = T.list.find((x) => x.id === it.id);
+    if (t?.ins) continue;
+    if (it.error) { if (t && t.err !== it.error) St.updateThought(it.id, { err: it.error }); continue; }
+    if (!it.token) continue;
+    try {
+      const p = await Vault.open(key, it.token);
+      if (!p?.insight) continue;
+      const patch = { ins: p.insight, engine: p.engine || it.engine, got: Date.now(), err: null };
+      if (t) St.updateThought(it.id, patch);
+      else St.addThought({ id: it.id, text: String(p.text || ""), mode: p.mode || "think", at: p.at || (it.at || 0) * 1000, via: "api", ...patch }, false);
+      fresh++;
+    } catch { /* sealed with a different key */ }
+  }
+  return fresh;
+}
+
+async function checkThoughts(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Checking…"; }
+  try {
+    const r = await fetch(`data/thoughts.json?t=${Date.now()}`, { cache: "no-store" });
+    if (r.ok) THOUGHTS = await r.json();
+  } catch { /* offline: keep what we have */ }
+  await ensureKcv();
+  const n = await syncThoughts();
+  toast(n ? `${n} new insight${n > 1 ? "s" : ""}` : THOUGHTS ? "Up to date" : "Couldn't check right now: try again when you're online");
+  render();
+}
+
+function viewThought(id) {
+  const t = St.state().thoughts.list.find((x) => x.id === id);
+  if (!t) return show(`<p class="empty">That thought isn't on this device. <a href="#/thoughts">All thoughts</a></p>`, "today", "pen-ink");
+  St.readThought(id);
+  const I = t.ins;
+  const list = (title, items) => (items?.length ? `<h3>${esc(title)}</h3><div class="prose"><ul>${items.map((x) => `<li>${inline(x)}</li>`).join("")}</ul></div>` : "");
+  const status = t.err === "key" ? "This thought was sealed with a different key from the repository's THOUGHTS_KEY, so it couldn't be read. Check the key on the Thoughts screen, then send it again."
+    : t.err ? "This thought couldn't be opened by the refresh. Please send it again."
+      : t.via === "api" ? "Sent. The insight arrives after the next refresh, usually within a few minutes. Meanwhile you can think it through with Claude."
+        : "Not confirmed yet. If you didn't tap Submit new issue on GitHub, send it again from the Thoughts screen.";
+  show(`<p class="small mt0"><a href="#/thoughts">All thoughts</a></p>
+    <article class="sheet pen-edge pen-ink thought">
+      <div class="kicker">${esc(modeName(t.mode))}, ${esc(fmtStamp(t.at))}</div>
+      <blockquote class="th-text">${md(t.text)}</blockquote>
+      ${I ? `${I.title && !t.text.startsWith(I.title.replace(/…$/, "")) ? `<h1>${esc(I.title)}</h1>` : `<div class="gap"></div>`}
+        ${I.question ? `<p class="th-q">${esc(I.question)}</p>` : ""}
+        <div class="prose">${md(I.summary)}</div>
+        ${(I.angles || []).map((a) => `<h3>${esc(a.name)}</h3><div class="prose"><ul>${(a.points || []).map((x) => `<li>${inline(x)}</li>`).join("")}</ul></div>`).join("")}
+        ${list("Beliefs to test", I.believe)}
+        ${list("Risks and blind spots", I.risks)}
+        ${I.next?.length ? `<h3>Next steps</h3><ul class="checks">${I.next.map((x, i) => `<li><label><input type="checkbox" data-thstep="${esc(id)}" data-i="${i}" ${(t.done || []).includes(i) ? "checked" : ""}> <span>${inline(x)}</span></label></li>`).join("")}</ul>` : ""}
+        ${list("Questions to ask", I.ask)}
+        ${I.cards?.length ? `<h3>Cards that help</h3><div class="chips">${I.cards.map(cardChip).join("")}</div>` : ""}
+        ${t.engine === "claude" ? `<p class="small">Insight written by Claude.</p>` : t.engine === "basic" ? `<p class="small">A structured breakdown. Add an ANTHROPIC_API_KEY secret for full insights from Claude, or go deeper below.</p>` : ""}`
+      : `<p>${esc(status)}</p>`}
+      <div class="btnrow"><a class="btn pen" href="${esc(claudeThink(t.text, t.mode, I))}" target="_blank" rel="noopener">${I ? "Go deeper with Claude" : "Think it through with Claude now"}</a>
+        <button class="btn ghost danger" data-act="th-del" data-id="${esc(id)}">Delete</button></div>
+    </article>`, "today", "pen-ink");
+}
+
 function newCardsMixed(limit) {
   const queues = TRACKS.map((t) => St.newIds(NEW_ORDER[t]));
   const out = [];
@@ -1133,7 +1762,7 @@ function viewStudy(src) {
       : S.flipped ? `<div class="answer">
           <div class="prose">${md(c.def)}</div>
           ${c.why ? `<h4>Why it matters</h4><div class="prose">${md(c.why)}</div>` : ""}
-          ${c.f ? `<h4>${c.track === "soft" ? "The structure" : "Formula"}</h4><div class="formula">${esc(c.f)}</div>` : ""}
+          ${c.f ? `<h4>${fLabel(c)}</h4><div class="formula">${esc(c.f)}</div>` : ""}
           ${c.ex ? `<h4>Example</h4><div class="prose">${md(c.ex)}</div>` : ""}
         </div>
         <div class="rate">
@@ -1143,7 +1772,7 @@ function viewStudy(src) {
         </div>`
       : `<p class="small">${qa ? "Answer out loud in under two minutes, then check." : "Say the definition out loud, then check."}</p><div class="grow"></div><button class="btn pen wide" data-act="flip">Show answer</button>`}
     </section>
-    <p class="small" style="margin-top:10px">Keys: Space shows the answer; 1, 2, 3 rate it.</p>`, tab === "consult" ? "consult" : tab, PEN[c.track]);
+    <p class="small" style="margin-top:10px">Keys: Space shows the answer; 1, 2, 3 rate it.</p>`, navTab(tab), PEN[c.track]);
 }
 
 // ---------------------------------------------------------------- quiz engine
@@ -1157,7 +1786,7 @@ function cardQuestion(c, rng) {
     const fpool = sameTrack.filter((x) => x.f && x.f !== c.f);
     if (fpool.length >= 3) {
       const opts = shuffle([c.f, ...sample(rng, fpool, 3).map((x) => x.f)], rng);
-      return { q: `Which ${c.track === "soft" ? "structure" : "formula"} belongs to **${shortTerm(c.term)}**?`, opts, ans: opts.indexOf(c.f), mono: true, exp: `${shortTerm(c.term)}: ${c.f}`, cardId: c.id, lvl: c.lvl, track: c.track };
+      return { q: `Which ${c.track === "soft" ? "structure" : c.track === "mind" ? "sequence" : "formula"} belongs to **${shortTerm(c.term)}**?`, opts, ans: opts.indexOf(c.f), mono: true, exp: `${shortTerm(c.term)}: ${c.f}`, cardId: c.id, lvl: c.lvl, track: c.track };
     }
   }
   if (roll < 0.62) {
@@ -1208,8 +1837,10 @@ function buildDaily() {
     ...cards("consult", 1), drillAsItem(drillItem("math", rng), "consult"),
     ...cards("pm", 1), scenarioItem(pick(rng, qs("pm")), rng),
     ...cards("data", 1), scenarioItem(pick(rng, qs("data")), rng), drillAsItem(drillItem("data", rng), "data"),
-    ...(qs("soft").length ? [scenarioItem(pick(rng, qs("soft")), rng)] : cards("ai", 1)),
+    // soft skills and mental strength take turns, day by day
+    ...[dayNum(dayKey()) % 2 ? "mind" : "soft", "soft", "mind"].map((t) => qs(t)).filter((q) => q.length).slice(0, 1).map((q) => scenarioItem(pick(rng, q), rng)),
   ];
+  if (items.length < 10) items.push(...cards("ai", 10 - items.length));
   return shuffle(items, rng);
 }
 
@@ -1271,7 +1902,7 @@ function viewQuiz(src) {
   }
   const [kind, track, ...rest] = src.split(":");
   const title = src === "mistakes" ? "Quiz: missed cards" : kind === "cat" ? `Quiz: ${rest.join(":")}` : `Quiz: ${trackName(track)}`;
-  const tab = track === "consult" ? "consult" : track || "today";
+  const tab = navTab(track) || "today";
   const pen = PEN[track] || "pen-ink";
   if (!SESSION.items.length) return show(`<h1>${esc(title)}</h1><p class="empty">No questions available for this set yet.</p>`, tab, pen);
   sessionQuizView({
@@ -1302,7 +1933,8 @@ function viewDrill(spec) {
   const meta = DRILL_META[set];
   if (!meta) return location.replace("#/today");
   if (!SESSION || SESSION.kind !== "drill" || SESSION.src !== spec) {
-    const items = Array.from({ length: 10 }, () => drillAsItem(drillItem(set, Math.random, topic || undefined), meta.track));
+    const items = set === "numbers" ? numberSprint(topic)
+      : Array.from({ length: 10 }, () => drillAsItem(drillItem(set, Math.random, topic || undefined), meta.track));
     SESSION = { kind: "drill", src: spec, set, items, i: 0, picked: null, score: 0, mistakes: [], xp0: St.state().xp, t0: Date.now() };
   }
   const title = `${meta.short}${topic ? `: ${topic}` : ""}`;
@@ -1331,7 +1963,7 @@ function viewDrop() {
     return `<li><a class="row ${PEN[c.track]}" href="#/card/${enc(id)}"><div class="row-t"><span>${esc(c.term)}</span>${tray(St.boxOf(id))}</div><div class="row-m">${esc(trackName(c.track))}, ${esc(c.cat)}${why ? `. ${esc(why)}` : ""}</div></a></li>`;
   }).join("");
   show(`<h1>${esc(d.label)}</h1>
-    <p class="sub">${d.at ? `Released ${fmtClock(d.at)}. ` : ""}A new drop arrives four times a day: fresh cards picked from this week's AI news plus a rotation through all three tracks.</p>
+    <p class="sub">${d.at ? `Released ${fmtClock(d.at)}. ` : ""}A new drop arrives four times a day: fresh cards picked from this week's AI news plus a rotation through every track.</p>
     <div class="sheet pen-edge pen-ai">
       <h2 class="mt0">${d.cards.length} cards</h2>
       <p class="sub">${done ? "Collected. Study them again any time." : "Study all of them to collect this drop (+30 XP)."}</p>
@@ -1476,6 +2108,9 @@ function viewMe() {
       <div class="stat pen-soft"><div class="v">${Object.values(s.practice.log).filter((l) => l.length).length}</div><div class="k">days of soft-skills practice</div></div>
       <div class="stat pen-soft"><div class="v">${s.practice.level}/${LIB.practice?.ladder?.length || 6}</div><div class="k">conversation ladder rung</div></div>
       <div class="stat pen-soft"><div class="v">${Object.keys(s.guides).length}/${(LIB.guides || []).length}</div><div class="k">guides read</div></div>
+      <div class="stat pen-mind"><div class="v">${St.planState(PLAN().days.length).count}/${PLAN().days.length}</div><div class="k">mental strength programme days</div></div>
+      <div class="stat pen-mind"><div class="v">${s.mind.breaths}</div><div class="k">breathing sessions</div></div>
+      <div class="stat pen-ink"><div class="v">${s.thoughts.list.filter((t) => t.ins).length}</div><div class="k">thoughts with insights</div></div>
     </div>
     <h2>Last 30 days</h2><section class="sheet hero">${runChart(30)}</section>
     <h2>Mastery</h2><div class="bars">${bars}</div>
@@ -1498,7 +2133,7 @@ function viewMe() {
     </details>
     <div class="btnrow"><button class="btn ghost" data-act="reset" style="color:var(--red)">Reset all progress</button></div>
     <h2>About</h2>
-    <p class="sub">${LIB.cards.length} cards, ${LIB.cases.length} cases, ${LIB.guesses.length} classic guesstimates, ${LIB.questions.length} scenario questions, ${(LIB.guides || []).length} soft-skills guides and ${PRACTICE.size} daily practices, plus unlimited generated drills. News, buzz radar and drops refresh four times a day (about 06:40, 12:40, 18:40 and 22:40 IST).${FEED?.updated ? ` Last refresh: ${new Date(FEED.updated).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.` : ""}</p>
+    <p class="sub">${LIB.cards.length} cards, ${LIB.cases.length} cases, ${LIB.guesses.length} classic guesstimates, ${LIB.questions.length} scenario questions, ${(LIB.guides || []).length} soft-skills guides, ${PRACTICE.size} daily practices, a ${PLAN().days.length}-day mental strength programme and ${(LIB.numbers || []).reduce((a, g) => a + g.items.length, 0)} fingertip numbers, plus unlimited generated drills. News, buzz radar and drops refresh four times a day (about 06:40, 12:40, 18:40 and 22:40 IST).${FEED?.updated ? ` Last refresh: ${new Date(FEED.updated).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.` : ""}</p>
     <p class="sub">Add or edit content in the <a href="${REPO}/tree/main/content" target="_blank" rel="noopener">content folder on GitHub</a>; the next refresh publishes it.</p>`, "me", "pen-ink");
 }
 
@@ -1533,6 +2168,82 @@ function onClick(e) {
       el.remove();
       break;
     }
+    case "plan-done": {
+      const n = Number(el.dataset.n), total = PLAN().days.length;
+      if (St.planDone(n, total)) toast(n >= total ? "Programme complete." : `Day ${n} done. Day ${n + 1} unlocks tomorrow.`, 3600);
+      else toast("One day at a time: this one isn't open yet");
+      render();
+      break;
+    }
+    case "plan-restart":
+      if (confirm("Start the programme again from day 1? Your reflections stay.")) { St.planRestart(); render(); }
+      break;
+    case "breathe-start": startBreathe(); break;
+    case "breathe-stop": stopBreathe(false); break;
+    case "kims-start": newKims(S?.kind === "kims" ? S.level : 1); render(); window.scrollTo({ top: 0 }); break;
+    case "kims-ready": if (S?.kind === "kims" && S.phase === "study") { S.phase = "pick"; render(); } break;
+    case "kims-pick": {
+      if (S?.kind !== "kims" || S.phase !== "pick") break;
+      const i = Number(el.dataset.i);
+      if (S.picked.has(i)) S.picked.delete(i); else S.picked.add(i);
+      el.setAttribute("aria-pressed", String(S.picked.has(i)));
+      const cnt = document.getElementById("kims-n");
+      if (cnt) cnt.textContent = `${S.picked.size} picked`;
+      break;
+    }
+    case "kims-check": checkKims(); break;
+    case "rec-trap": {
+      const d = (UI.rec[UI.recKind] ||= { traps: [] });
+      const t = el.dataset.trap;
+      d.traps = d.traps.includes(t) ? d.traps.filter((x) => x !== t) : [...d.traps, t];
+      el.setAttribute("aria-pressed", String(d.traps.includes(t)));
+      break;
+    }
+    case "rec-save": saveRecord(el.dataset.kind); break;
+    case "rec-del": if (confirm("Delete this entry?")) { St.removeRecord(el.dataset.id); render(); } break;
+    case "tk-new": tkSet(Vault.newKey()); UI.showKey = true; toast("Key created. Next: copy it into THOUGHTS_KEY on GitHub", 4000); render(); break;
+    case "tk-paste": {
+      const v = (document.getElementById("tk-paste")?.value || "").trim();
+      try { Vault.parseKey(v); } catch { toast("That isn't a key: it should be 43 letters, digits, - and _"); break; }
+      tkSet(v);
+      toast("Key saved on this device");
+      checkThoughts();
+      break;
+    }
+    case "tk-toggle": UI.showKey = !UI.showKey; render(); break;
+    case "tk-copy": {
+      const key = tkGet();
+      const fallback = () => {
+        const inp = document.getElementById("tk-show");
+        if (inp) { inp.type = "text"; inp.select(); UI.showKey = true; }
+        toast("Select the key and copy it");
+      };
+      try { navigator.clipboard.writeText(key).then(() => toast("Key copied"), fallback); } catch { fallback(); }
+      break;
+    }
+    case "tk-remove":
+      if (confirm("Remove the key from this device? Insights you've already opened stay here. New ones can't be opened until you paste the key again.")) { tkSet(""); UI.showKey = false; render(); }
+      break;
+    case "th-mode":
+      UI.thMode = el.dataset.mode;
+      el.parentElement.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b === el)));
+      break;
+    case "th-send": sendThought(); break;
+    case "th-check": checkThoughts(el); break;
+    case "th-claude-now": {
+      const text = (document.getElementById("th-text")?.value || "").trim();
+      if (text.length < 3) { toast("Write your thought first"); break; }
+      openExternal(claudeThink(text, UI.thMode));
+      break;
+    }
+    case "th-open": {
+      const t = St.state().thoughts.list.find((x) => x.id === el.dataset.id);
+      if (t?.body) { openExternal(`${REPO}/issues/new?title=Thought&body=${enc(t.body)}`); toast("Tap Submit new issue on GitHub", 4000); }
+      break;
+    }
+    case "th-del":
+      if (confirm("Delete this thought and its insight from this device?")) { St.removeThought(el.dataset.id); location.hash = "#/thoughts"; }
+      break;
     case "flip": if (S?.kind === "study") { S.flipped = true; render(); } break;
     case "rate": {
       if (el.dataset.card) {
@@ -1659,6 +2370,16 @@ function onInput(e) {
     St.setNote(t.dataset.cardnote, t.value);
   } else if (t.dataset.reflect) {
     if (St.setReflection(t.dataset.reflect, t.value)) toast("Reflection saved. +5 XP");
+  } else if (t.dataset.plannote) {
+    St.setPlanNote(Number(t.dataset.plannote), t.value);
+  } else if (t.dataset.rec) {
+    (UI.rec[t.dataset.rec] ||= { traps: [] })[t.dataset.k] = t.value;
+  } else if (t.dataset.thdraft !== undefined) {
+    UI.thDraft = t.value;
+  } else if (t.dataset.numsearch !== undefined) {
+    UI.q.numbers = t.value;
+    const box = document.getElementById("num-list");
+    if (box) box.innerHTML = numbersList();
   } else if (t.dataset.note !== undefined && SESSION?.kind === "case") {
     SESSION.notes[t.dataset.note] = t.value;
   } else if (t.dataset.guessInput !== undefined && SESSION?.kind === "guess") {
@@ -1675,7 +2396,12 @@ function onInput(e) {
 
 function onChangeEvt(e) {
   const t = e.target;
-  if (t.dataset.setting) {
+  if (t.dataset.thstep) {
+    St.thoughtStep(t.dataset.thstep, Number(t.dataset.i), t.checked);
+  } else if (t.dataset.buzz !== undefined) {
+    UI.buzz = t.checked;
+    if (t.checked) { try { navigator.vibrate(40); } catch { /* not allowed */ } }
+  } else if (t.dataset.setting) {
     const v = t.dataset.setting === "theme" ? t.value : Number(t.value);
     St.setSetting(t.dataset.setting, v);
     toast("Saved");
@@ -1725,10 +2451,12 @@ async function boot() {
   applyTheme();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
   try {
-    const [lib, feed, inbox] = await Promise.all([fetchJSON("data/library.json"), fetchJSON("data/feed.json").catch(() => null), fetchJSON("data/inbox.json").catch(() => null)]);
+    const [lib, feed, inbox, thoughts] = await Promise.all([fetchJSON("data/library.json"), fetchJSON("data/feed.json").catch(() => null),
+      fetchJSON("data/inbox.json").catch(() => null), fetchJSON("data/thoughts.json").catch(() => null)]);
     LIB = lib;
     FEED = feed;
     INBOX = inbox;
+    THOUGHTS = thoughts;
   } catch (err) {
     $view.innerHTML = `<div class="sheet empty"><p>The library didn't load. Check your connection and reload the page.</p><p class="small">${esc(err.message)}</p></div>`;
     return;
@@ -1748,6 +2476,11 @@ async function boot() {
   window.__psaiFlush = () => St.flush(); // called by the Android app when it is paused
   render();
   St.recover().then((ok) => { if (ok) toast("Progress restored from this device's backup copy", 4000); });
+  syncThoughts().then((n) => {
+    if (!n) return;
+    toast(`${n} new insight${n > 1 ? "s" : ""} on your thoughts`, 4000);
+    if (/^(#\/today|#\/thoughts|)$/.test(location.hash)) render();
+  });
   if (St.state().xp > 0) St.persist();
   onUpdate(() => {
     renderUpdateBar();

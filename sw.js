@@ -2,13 +2,13 @@
 // Shell: precached per version and served from that version's cache, so a running app never mixes old and new files.
 // A new version installs in the background and waits until the app asks it to take over (the "Update" button).
 // Data (library, feed, version.json): network first, cached copy when offline. Progress (localStorage) is never touched.
-const VERSION = "1.3.0"; // stamped from version.json at deploy (scripts/stamp_sw.py)
+const VERSION = "1.4.0"; // stamped from version.json at deploy (scripts/stamp_sw.py)
 const BUILD = "dev"; // stamped with a hash of the shell files at deploy
 const PREFIX = "psai-";
 const SHELL_CACHE = `${PREFIX}shell-${VERSION}-${BUILD}`;
 const DATA_CACHE = `${PREFIX}data`;
 const SHELL = [
-  "./", "index.html", "css/app.css", "js/app.js", "js/core.js", "js/gen.js", "js/store.js", "js/update.js",
+  "./", "index.html", "css/app.css", "js/app.js", "js/core.js", "js/gen.js", "js/store.js", "js/update.js", "js/vault.js",
   "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png",
   "fonts/ibm-plex-sans-latin-400-normal.woff2", "fonts/ibm-plex-sans-latin-500-normal.woff2",
   "fonts/ibm-plex-sans-latin-600-normal.woff2", "fonts/ibm-plex-sans-latin-700-normal.woff2",
