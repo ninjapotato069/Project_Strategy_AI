@@ -7,6 +7,7 @@ import {
 } from "./core.js";
 import { initUpdates, onUpdate, updates, check, applyUpdate, apkUpdate, android } from "./update.js";
 import * as Vault from "./vault.js";
+import * as Sp from "./speak.js";
 
 const REPO = "https://github.com/ninjapotato069/Project_Strategy_AI";
 const $view = document.getElementById("view");
@@ -169,7 +170,10 @@ function indexLibrary() {
   }
   PRACTICE.clear();
   for (const p of LIB.practice?.items || []) PRACTICE.set(p.id, p);
-  St.setLibrary({ cards: all, guides: (LIB.guides || []).length, plan: LIB.mind?.days?.length || 30 });
+  SPQ.clear();
+  for (const q of LIB.speak?.questions || []) SPQ.set(q.id, q);
+  St.setLibrary({ cards: all, guides: (LIB.guides || []).length, plan: LIB.mind?.days?.length || 30,
+    speakStory: (LIB.speak?.questions || []).filter((q) => q.set === "story").map((q) => q.id) });
 }
 const isQA = (c) => c?.kind === "qa";
 const catsOf = (t) => [...(LIB.tracks[t]?.cats || []).filter((c) => !QA_CATS.has(`${t}|${c}`)), ...(t === "ai" && St.state().custom.length ? ["My additions"] : [])];
@@ -303,6 +307,9 @@ const ROUTES = [
   [/^#\/thought\/(.+)$/, (m) => viewThought(decodeURIComponent(m[1]))],
   [/^#\/guide\/(.+)$/, (m) => viewGuide(decodeURIComponent(m[1]))],
   [/^#\/speak$/, () => viewSpeak()],
+  [/^#\/interview(?:\/(practise|stories|history))?$/, (m) => viewInterview(m[1] || "practise")],
+  [/^#\/iq\/(.+)$/, (m) => viewSpeakQ(decodeURIComponent(m[1]))],
+  [/^#\/story\/(.+)$/, (m) => viewStory(decodeURIComponent(m[1]))],
   [/^#\/inbox$/, () => viewInbox()],
   [/^#\/me$/, () => viewMe()],
   [/^#\/card\/(.+)$/, (m) => viewCard(decodeURIComponent(m[1]))],
@@ -319,6 +326,7 @@ function render() {
   clearInterval(TICK);
   TICK = null;
   const h = location.hash || "#/today";
+  if (SPX?.dictOn && !h.startsWith(`#/iq/${enc(SPX.qid)}`)) dictStop();
   for (const [re, fn] of ROUTES) {
     const m = h.match(re);
     if (m) {
@@ -442,6 +450,7 @@ function viewToday() {
       <a class="tile pen-ai ${dropDone ? "done" : ""}" href="#/drop"><span>${esc(drop.label)}</span><span class="big">${drop.cards.length}</span><b>${dropDone ? "Collected" : "Fresh cards, +30 XP"}</b></a>
       <a class="tile pen-pm" href="#/study/new"><span>Learn new</span><span class="big">${Math.min(newLeft, 10)}</span><b>${newLeft ? "Next new cards" : "Today's new cards done"}</b></a>
     </div>
+    ${speakSection()}
     ${practiceSection()}
     ${mindSection()}
     ${newsSection(6)}
@@ -449,6 +458,7 @@ function viewToday() {
     ${wordsSection()}
     <h2>Quick drills</h2>
     <ul class="rows">
+      <li><a class="row pen-consult" href="#/interview"><div class="row-t">Speak mode: Big 4 interview practice</div><div class="row-d">Answer out loud against the clock, get a delivery check, then a score from Claude.</div></a></li>
       <li><a class="row pen-data" href="#/study/${enc("qa:data")}"><div class="row-t">Interview questions</div><div class="row-d">Data and business analyst questions with model answers. Answer out loud, then check.</div></a></li>
       <li><a class="row pen-soft" href="#/speak"><div class="row-t">Speak for 60 seconds</div><div class="row-d">A random topic and a timer. Practise answering on the spot without freezing.</div></a></li>
       <li><a class="row pen-consult" href="#/drill/numbers"><div class="row-t">Numbers sprint</div><div class="row-d">Population, GDP, UPI, power, fuel: the figures every guesstimate starts from.</div></a></li>
@@ -555,7 +565,6 @@ function viewTrack(track, tab) {
 }
 
 function viewConsult(tab) {
-  const tabs = [["cases", "Cases"], ["guess", "Guesstimates"], ["numbers", "Numbers"], ["toolkit", "Toolkit"], ["math", "Case maths"]];
   let body = "";
   if (tab === "cases") {
     const groups = {};
@@ -581,7 +590,7 @@ function viewConsult(tab) {
   } else if (tab === "toolkit") body = libraryHTML("consult");
   else if (tab === "numbers") body = numbersHTML();
   else body = drillLauncher("math");
-  show(`<h1>Consulting</h1><nav class="tabs pen-consult" aria-label="Consulting sections">${tabs.map(([k, l]) => `<a href="#/consult/${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>${body}`, "consult", "pen-consult");
+  show(`<h1>Consulting</h1>${consultTabs(tab)}${body}`, "consult", "pen-consult");
 }
 
 // ---------------------------------------------------------------- card detail
@@ -1075,6 +1084,414 @@ function stopSpeak(full) {
   const p = [...PRACTICE.values()].find((x) => x.kind === "speak");
   const logged = p && (St.state().practice.log[dayKey()] || []).includes(p.id);
   msg.innerHTML = `${full ? "Time. " : "Stopped. "}Play your recording back once and pick one thing to improve.${p && !logged ? ` <button class="btn pen sm" data-act="speak-log">Log it, +10 XP</button>` : ""}`;
+}
+
+// ---------------------------------------------------------------- speak mode (interview answers out loud)
+const SPQ = new Map(); // id -> Speak mode question
+const SP_SET_NAME = { fit: "Fit and motivation", story: "Behavioural (STAR)", case: "Case openers", domain: "Insurance and operations", firm: "Firm-specific" };
+const JR_KEY = "psai.jr"; // read-only GitHub token for the private story bank: this device only, never exported
+const SB_KEY = "psai.sb"; // the story bank as last loaded, so it works offline: this device only, never exported
+const SB_URL = "https://api.github.com/repos/ninjapotato069/Job_Repository/contents/interview/story_bank.json";
+const SB_TTL = 6 * 3600000;
+const SRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+let SB = null; // { at, data }
+let SPX = null; // the take in progress: { qid, secs, t0, run, text, res, att, at, rated, rec, dictOn, base, fin, noDict }
+
+const jrToken = () => { try { return localStorage.getItem(JR_KEY) || ""; } catch { return ""; } };
+function sbCached() {
+  if (SB) return SB;
+  try { SB = JSON.parse(localStorage.getItem(SB_KEY) || "null"); } catch { SB = null; }
+  return SB;
+}
+const sbData = () => sbCached()?.data || null;
+
+async function sbLoad(token = jrToken()) {
+  if (!token) throw new Error("Paste your token first.");
+  let r;
+  try {
+    r = await fetch(SB_URL, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
+  } catch { throw new Error("Couldn't reach GitHub. Check your connection and try again."); }
+  if (r.status === 401) throw new Error("GitHub didn't accept that token. Check you copied all of it.");
+  if (r.status === 403 || r.status === 404) throw new Error("This token can't read Job_Repository. Give it that repository with Contents: Read-only.");
+  if (!r.ok) throw new Error(`GitHub answered ${r.status}. Try again in a minute.`);
+  let data;
+  try { data = await r.json(); } catch { throw new Error("The story bank file isn't valid JSON."); }
+  if (!Array.isArray(data?.stories)) throw new Error("That file isn't a story bank.");
+  SB = { at: Date.now(), data };
+  try { localStorage.setItem(SB_KEY, JSON.stringify(SB)); } catch { /* storage full: keep it for this session */ }
+  return SB;
+}
+/** Refresh a stale story bank in the background; redraw list screens only, never a take in progress. */
+function sbRefresh() {
+  const c = sbCached();
+  if (!jrToken() || (c && Date.now() - c.at < SB_TTL)) return;
+  sbLoad().then(() => { if (/^#\/(interview|story\/)/.test(location.hash)) render(); }).catch(() => { /* offline or token revoked: keep the cached copy */ });
+}
+async function sbSave() {
+  const tok = (document.getElementById("sb-token")?.value || "").trim() || jrToken();
+  const msg = document.getElementById("sb-msg");
+  if (!tok) { if (msg) msg.textContent = "Paste your token first."; return; }
+  if (msg) msg.textContent = "Loading your stories…";
+  try {
+    await sbLoad(tok);
+    try { localStorage.setItem(JR_KEY, tok); } catch { /* storage blocked */ }
+    toast(`Story bank loaded: ${sbData().stories.length} stories`);
+    render();
+  } catch (err) { if (msg) msg.textContent = err.message; }
+}
+function sbForget() {
+  try { localStorage.removeItem(JR_KEY); localStorage.removeItem(SB_KEY); } catch { /* storage blocked */ }
+  SB = null;
+  toast("Story bank and token removed from this device");
+  render();
+}
+
+const spQs = () => LIB.speak?.questions || [];
+const spStats = () => St.state().speak.q;
+const spFirm = () => St.state().speak.firm || "";
+const spNext = (skip = "") => Sp.nextQuestion(spQs(), spStats(), { firm: spFirm() }, skip);
+const spDue = () => spQs().filter((q) => { const st = spStats()[q.id]; return st?.due && st.due <= Date.now() && (!q.firm || q.firm === spFirm()); }).length;
+const shortQ = (t, n = 64) => (t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, "") + "…" : t);
+const mineFor = (q) => sbData()?.answers?.[q.id.replace(/^s:/, "")] || null;
+function spStatus(q) {
+  const st = spStats()[q.id];
+  if (!st) return q.core ? "Start here" : "New";
+  if (st.due && st.due <= Date.now()) return "Due";
+  return `best ${st.best}`;
+}
+
+function consultTabs(tab) {
+  const tabs = [["interview", "Interview", "#/interview"], ["cases", "Cases"], ["guess", "Guesstimates"], ["numbers", "Numbers"], ["toolkit", "Toolkit"], ["math", "Case maths"]];
+  return `<nav class="tabs pen-consult" aria-label="Consulting sections">${tabs.map(([k, l, href]) => `<a href="${href || `#/consult/${k}`}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
+}
+
+function speakSection() {
+  if (!spQs().length) return "";
+  const q = spNext();
+  const n = St.state().speak.att.length, due = spDue();
+  return `<section class="sheet pen-edge pen-consult sp-today">
+      <div class="spread"><h2 class="mt0">Speak mode</h2><span class="small">${due ? `${due} due · ` : ""}${n} answered</span></div>
+      <p class="sub">Big 4 interview practice: answer out loud against the clock, get an instant delivery check, then a score from Claude.</p>
+      ${q ? `<a class="btn pen wide" href="#/iq/${enc(q.id)}">Practise: ${esc(shortQ(q.q, 46))}</a>` : ""}
+      <p class="small" style="margin:8px 0 0"><a href="#/interview">All questions</a> · <a href="#/interview/stories">Your stories</a></p>
+    </section>`;
+}
+
+function viewInterview(tab) {
+  sbRefresh();
+  const views = [["practise", "Practise"], ["stories", "Your stories"], ["history", "History"]];
+  const body = tab === "stories" ? storiesHTML() : tab === "history" ? historyHTML() : practiseHTML();
+  show(`<h1>Consulting</h1>${consultTabs("interview")}
+    <div class="chips sp-views">${views.map(([k, l]) => `<a class="chip pen-consult" href="#/interview/${k}" aria-current="${k === tab}">${l}</a>`).join("")}</div>
+    ${body}`, "consult", "pen-consult");
+}
+
+function practiseHTML() {
+  const qs = spQs();
+  if (!qs.length) return `<p class="empty">Interview questions arrive with the next content update.</p>`;
+  const s = St.state().speak;
+  const q = spNext();
+  const recent = s.att.slice(0, 10);
+  const avg = recent.length ? Math.round(recent.reduce((a, x) => a + (x.score || 0), 0) / recent.length) : "–";
+  const firm = spFirm();
+  const sets = (LIB.speak.sets || []).map((set) => {
+    let list = qs.filter((x) => x.set === set.id);
+    if (set.id === "firm" && firm) list = list.filter((x) => x.firm === firm);
+    if (!list.length) return "";
+    return `<h2>${esc(set.name)}</h2><ul class="rows">${list.map((x) => {
+      const st = s.q[x.id];
+      return `<li><a class="row pen-consult" href="#/iq/${enc(x.id)}"><div class="row-t"><span>${esc(x.q)}</span><span class="small">${esc(spStatus(x))}</span></div>
+        <div class="row-m">${x.firm ? `${Sp.FIRMS[x.firm]} · ` : ""}aim for ${Sp.mmss(x.secs)}${st ? ` · ${st.n} ${st.n === 1 ? "try" : "tries"}` : ""}</div></a></li>`;
+    }).join("")}</ul>`;
+  }).join("");
+  return `<section class="sheet pen-edge pen-consult">
+      <h2 class="mt0">Speak mode</h2>
+      <p class="sub">Answer interview questions out loud against the clock. You get an instant delivery check, then one tap sends the answer to Claude to score the content and write a stronger version. Questions you struggle with come back first.</p>
+      <div class="kicker">Interviewing with</div>
+      <div class="chips" role="group" aria-label="Interviewing with">${[["", "Any firm"], ...Object.entries(Sp.FIRMS)].map(([k, l]) =>
+        `<button class="chip pen-consult" data-act="sp-firm" data-f="${k}" aria-pressed="${firm === k}">${l}</button>`).join("")}</div>
+      ${q ? `<a class="btn pen wide" style="margin-top:12px" href="#/iq/${enc(q.id)}">Practise now</a><p class="small" style="margin:8px 0 0">Next up: ${esc(shortQ(q.q, 80))}</p>` : ""}
+      <div class="stats"><div class="stat"><div class="v">${s.att.length}</div><div class="k">answered</div></div>
+        <div class="stat"><div class="v">${avg}</div><div class="k">delivery, last 10</div></div>
+        <div class="stat"><div class="v">${spDue()}</div><div class="k">due again</div></div></div>
+    </section>
+    ${sbData() ? "" : `<p class="small" style="margin-top:10px"><a href="#/interview/stories">Connect your story bank</a> to see your own stories and answer outlines next to each question.</p>`}
+    ${sets}`;
+}
+
+function connectHTML(hasToken) {
+  return `<section class="sheet pen-edge pen-consult">
+      <h2 class="mt0">Connect your story bank</h2>
+      <p class="sub">Your stories and personal answers live in your private Job_Repository, not in this public app. Add a read-only GitHub token once and they load here and stay on this device.</p>
+      <ol class="prose small sp-steps">
+        <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">a new fine-grained token on GitHub</a>.</li>
+        <li>Under <b>Repository access</b> choose <b>Only select repositories</b> and pick <b>Job_Repository</b>. Under <b>Permissions</b> set <b>Contents</b> to <b>Read-only</b>. Generate it and copy it.</li>
+        <li>Paste it here. It's never included in exports.</li>
+      </ol>
+      <label class="small" for="sb-token">Token</label>
+      <input class="field" id="sb-token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+      <div class="btnrow"><button class="btn pen" data-act="sb-save">Load my stories</button></div>
+      <p class="small" id="sb-msg" aria-live="polite">${hasToken ? "A token is saved but the stories haven't loaded yet. Tap Load my stories to try again." : "Meanwhile you can read them in the GitHub app: Job_Repository → interview → STORY_BANK.md."}</p>
+    </section>`;
+}
+
+function storiesHTML() {
+  const d = sbData();
+  if (!jrToken() || !d) return connectHTML(!!jrToken());
+  const rows = d.stories.map((s) => `<li><a class="row pen-consult" href="#/story/${enc(s.id)}"><div class="row-t"><span>${esc(s.title)}</span></div>
+      <div class="row-d">${esc(s.hook || "")}</div><div class="row-m">${esc((s.tags || []).join(", "))}</div></a></li>`).join("");
+  const nums = (d.numbers || []).map((n) => `<span class="chip static">${esc(n)}</span>`).join("");
+  return `<p class="sub">${d.stories.length} stories from your record, told STAR-style, each with a 60-second version. They also appear next to the questions they answer.</p>
+    <ul class="rows">${rows}</ul>
+    ${nums ? `<h2>Numbers to know cold</h2><div class="chips">${nums}</div>` : ""}
+    ${(d.notes || []).length ? `<h2>Before the interview</h2><div class="prose"><ul>${d.notes.map((n) => `<li>${inline(n)}</li>`).join("")}</ul></div>` : ""}
+    <details class="bk"><summary>Story bank settings</summary>
+      <p class="small">Loaded from your private Job_Repository ${timeAgo(sbCached().at / 1000)}${d.updated ? `, last edited ${esc(d.updated)}` : ""}. It stays on this device and isn't included in exports.</p>
+      <div class="btnrow"><button class="btn ghost pen sm" data-act="sb-reload">Reload now</button><button class="btn ghost sm" data-act="sb-forget">Remove from this device</button></div>
+    </details>`;
+}
+
+function historyHTML() {
+  const s = St.state().speak;
+  if (!s.att.length) return `<p class="empty">Nothing yet. <a href="#/interview">Answer your first question</a> and it shows up here.</p>`;
+  const latest = new Map();
+  for (const a of s.att) if (!latest.has(a.q)) latest.set(a.q, a);
+  const weak = [...latest.values()].filter((a) => SPQ.has(a.q) && (a.r === 1 || (!a.r && a.score < 60))).slice(0, 6);
+  const RATE = ["", "Needs work", "OK", "Nailed it"];
+  const when = (at) => new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const rows = s.att.slice(0, 40).map((a) => {
+    const q = SPQ.get(a.q);
+    return `<details class="rec sp-att"><summary><span>${esc(shortQ(q?.q || "A question no longer in the app", 72))}</span> <b>${a.score}</b></summary>
+      <p class="small">${when(a.at)} · ${a.est ? "about " : ""}${Sp.mmss(a.secs)} · ${a.words} words${a.r ? ` · ${RATE[a.r]}` : ""}</p>
+      <p class="sp-transcript">${esc(a.text)}</p>
+      ${q ? `<a class="btn ghost pen sm" href="#/iq/${enc(q.id)}">Answer it again</a>` : ""}
+    </details>`;
+  }).join("");
+  return `${weak.length ? `<h2>Weak spots</h2><ul class="rows">${weak.map((a) => `<li><a class="row pen-consult" href="#/iq/${enc(a.q)}"><div class="row-t"><span>${esc(SPQ.get(a.q).q)}</span><span class="small">${a.score}</span></div><div class="row-m">${a.r === 1 ? "You marked it needs work" : "Low delivery score"}</div></a></li>`).join("")}</ul>` : ""}
+    <h2>Your answers</h2>${rows}
+    <p class="small" style="margin-top:10px">Your last ${Math.min(s.att.length, 150)} answers are kept on this device with the rest of your progress.</p>`;
+}
+
+function viewSpeakQ(id) {
+  const q = SPQ.get(id);
+  if (!q) return show(`<p class="empty">That question isn't in the library any more. <a href="#/interview">Back to Speak mode</a></p>`, "consult", "pen-consult");
+  if (!SPX || SPX.qid !== id) { dictStop(); SPX = { qid: id, secs: 0, t0: 0, run: false, text: "", res: null, att: null, rated: false }; }
+  sbRefresh();
+  const mine = mineFor(q);
+  const stories = Sp.storiesFor(q, sbData());
+  const st = spStats()[id];
+  const more = (title, html) => `<details class="sp-more"><summary>${title}</summary><div class="prose">${html}</div></details>`;
+  const storyList = stories.map((s) => `<p><a href="#/story/${enc(s.id)}"><b>${esc(s.title)}</b></a><br>${inline(s.hook || "")}</p>`).join("");
+  show(`<p class="small mt0"><a href="#/interview">Speak mode</a> · ${esc(SP_SET_NAME[q.set] || "")}${q.firm ? ` · ${Sp.FIRMS[q.firm]}` : ""}${st ? ` · ${st.n} ${st.n === 1 ? "try" : "tries"}, best ${st.best}` : ""}</p>
+    <section class="sheet pen-edge pen-consult sp-q">
+      <div class="kicker">Answer out loud · aim for ${Sp.mmss(q.secs)}</div>
+      <p class="topic">${esc(q.q)}</p>
+      ${more("What they're testing", md(q.test))}
+      ${more("How to shape it", md(bullets(q.shape)))}
+      ${mine ? more("Your outline", md(mine.text || "") + (mine.note ? `<p class="small">${inline(mine.note)}</p>` : "")) : ""}
+      ${storyList ? more("Your stories for this", storyList) : q.set === "story" && !sbData() ? `<p class="small sp-hint"><a href="#/interview/stories">Connect your story bank</a> to see your matching stories here.</p>` : ""}
+      ${q.link ? `<p class="small sp-hint"><a href="${esc(q.link)}">Work a full case first</a></p>` : ""}
+      <div class="clock" id="sp-clock" role="timer" aria-live="off">${Sp.mmss(SPX.secs)}</div>
+      <div class="btnrow"><button class="btn pen" id="sp-go" data-act="sp-start">Start the clock</button>
+        ${SRec && !SPX.noDict ? `<button class="btn ghost pen" id="sp-dict" data-act="sp-dict">${SPX.dictOn ? "Stop dictating" : "Dictate"}</button>` : ""}</div>
+      <label class="small sp-label" for="sp-text">Your answer: start the clock, then tap the mic on your keyboard and speak${SRec && !SPX.noDict ? " (or use Dictate)" : ""}.</label>
+      <textarea class="field sp-text" id="sp-text" data-sptext rows="8" placeholder="Answer as if you're in the room. Lead with your point.">${esc(SPX.text)}</textarea>
+      <div class="btnrow"><button class="btn pen" data-act="sp-check">Check my answer</button></div>
+    </section>
+    <div id="sp-result">${SPX.res ? spResultHTML(q) : ""}</div>`, "consult", "pen-consult");
+  spSetGo();
+  if (SPX.run) { spTick(); TICK = setInterval(spTick, 250); }
+}
+
+function spResultHTML(q) {
+  const r = SPX.res;
+  const items = r.checks.map((c) => `<li class="${c.status}"><b>${esc(c.label)}</b> <span>${esc(c.value)}</span><div class="small">${esc(c.tip)}</div></li>`).join("");
+  const pace = r.pace ? `<li class="${r.pace.status}"><b>Pace</b> <span>${r.pace.wpm} words a minute</span><div class="small">${esc(r.pace.note)}</div></li>` : "";
+  const rate = SPX.rated
+    ? `<div class="btnrow"><button class="btn pen" data-act="sp-next">Next question</button><a class="btn ghost" href="#/interview">All questions</a></div>`
+    : `<h2>How did it go?</h2><div class="rate">
+        <button class="btn ghost" data-act="sp-rate" data-g="1">Needs work<small>again tomorrow</small></button>
+        <button class="btn ghost" data-act="sp-rate" data-g="2">OK<small>in 3 days</small></button>
+        <button class="btn ghost" data-act="sp-rate" data-g="3">Nailed it<small>in a week or more</small></button></div>`;
+  return `<section class="sheet pen-edge pen-consult sp-res" id="sp-res">
+      <div class="spread"><div><div class="kicker">Delivery check</div><div class="score-big">${r.score}</div></div>
+        <div class="small sp-facts">${r.est ? "about " : ""}${Sp.mmss(r.secs)} · ${r.words} words</div></div>
+      <ul class="sp-checks">${items}${pace}</ul>
+      <p class="small sp-open">Your opening: “${esc(r.opening.text)}” Does it answer the question?</p>
+      <div class="btnrow sp-actions"><button class="btn pen" data-act="sp-claude">Score with Claude</button><button class="btn ghost" data-act="sp-again">Try again</button></div>
+      <p class="small" style="margin:8px 0 0">This check covers delivery. Claude scores the content and writes a stronger version${Sp.storiesFor(q, sbData()).length ? " from your verified facts" : ""}.</p>
+    </section>
+    ${rate}
+    ${q.ex ? `<details class="sp-more"><summary>A model answer</summary><div class="prose">${md(q.ex)}</div></details>` : ""}
+    ${q.fu ? `<details class="sp-more"><summary>Likely follow-ups</summary><div class="prose">${md(bullets(q.fu))}</div></details>` : ""}
+    ${q.tips ? `<details class="sp-more"><summary>Tips</summary><div class="prose">${md(q.tips)}</div></details>` : ""}`;
+}
+
+function spTick() {
+  if (!SPX?.run) return;
+  SPX.secs = Math.floor((Date.now() - SPX.t0) / 1000);
+  const el = document.getElementById("sp-clock");
+  if (!el) return;
+  el.textContent = Sp.mmss(SPX.secs);
+  const q = SPQ.get(SPX.qid);
+  el.classList.toggle("over", !!q && SPX.secs > q.secs * 1.3);
+}
+function spSetGo() {
+  const go = document.getElementById("sp-go");
+  if (!go || !SPX) return;
+  go.dataset.act = SPX.run ? "sp-stop" : "sp-start";
+  go.textContent = SPX.run ? "Stop the clock" : SPX.secs ? "Resume the clock" : "Start the clock";
+}
+function spStart(focus = true) {
+  if (!SPX || SPX.run) return;
+  SPX.run = true;
+  SPX.t0 = Date.now() - SPX.secs * 1000;
+  clearInterval(TICK);
+  spTick();
+  TICK = setInterval(spTick, 250);
+  spSetGo();
+  if (focus) document.getElementById("sp-text")?.focus();
+}
+function spStop() {
+  if (!SPX?.run) return;
+  spTick();
+  SPX.run = false;
+  clearInterval(TICK);
+  TICK = null;
+  spSetGo();
+}
+
+function dictStart() {
+  if (!SRec || !SPX || SPX.dictOn) return;
+  let rec;
+  try { rec = new SRec(); } catch { rec = null; }
+  if (!rec) { SPX.noDict = true; toast("Dictation isn't available here. Tap the mic on your keyboard instead.", 4000); return; }
+  rec.lang = "en-IN";
+  rec.continuous = true;
+  rec.interimResults = true;
+  const ta = document.getElementById("sp-text");
+  SPX.base = ta && ta.value.trim() ? ta.value.trim() + " " : "";
+  SPX.fin = "";
+  rec.onresult = (ev) => {
+    if (!SPX || SPX.rec !== rec) return;
+    let interim = "";
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const res = ev.results[i];
+      if (res.isFinal) SPX.fin += res[0].transcript.trim() + " ";
+      else interim += res[0].transcript;
+    }
+    SPX.text = (SPX.base + SPX.fin + interim).replace(/\s+/g, " ").trimStart();
+    const el = document.getElementById("sp-text");
+    if (el) el.value = SPX.text;
+  };
+  rec.onerror = (ev) => {
+    if (!["not-allowed", "service-not-allowed", "audio-capture", "language-not-supported"].includes(ev.error)) return;
+    if (SPX) SPX.noDict = true;
+    dictStop();
+    document.getElementById("sp-dict")?.remove();
+    toast("Dictation isn't available here. Tap the mic on your keyboard instead.", 4000);
+  };
+  rec.onend = () => {
+    // Chrome stops listening after a pause: keep what it heard and listen again until you stop
+    if (!SPX || SPX.rec !== rec || !SPX.dictOn) return;
+    SPX.base = (SPX.base + SPX.fin).replace(/\s+/g, " ");
+    SPX.fin = "";
+    try { rec.start(); } catch { dictStop(); }
+  };
+  SPX.rec = rec;
+  SPX.dictOn = true;
+  try { rec.start(); } catch { dictStop(); return; }
+  const b = document.getElementById("sp-dict");
+  if (b) b.textContent = "Stop dictating";
+  spStart(false);
+}
+function dictStop() {
+  if (!SPX) return;
+  const rec = SPX.rec;
+  SPX.dictOn = false;
+  SPX.rec = null;
+  try { rec?.stop(); } catch { /* already stopped */ }
+  const b = document.getElementById("sp-dict");
+  if (b) b.textContent = "Dictate";
+}
+
+function spCheck() {
+  if (!SPX) return;
+  spStop();
+  dictStop();
+  const q = SPQ.get(SPX.qid);
+  const text = (document.getElementById("sp-text")?.value ?? SPX.text ?? "").trim();
+  SPX.text = text;
+  if (!q) return;
+  if (Sp.wordCount(text) < 8) { toast("Say or type your answer first: a few sentences at least."); return; }
+  SPX.res = Sp.analyse(text, SPX.secs, q);
+  if (!SPX.att) { SPX.att = Vault.newId(); SPX.at = Date.now(); }
+  St.speakRecord({ id: SPX.att, q: q.id, at: SPX.at, secs: SPX.res.secs, est: SPX.res.est, words: SPX.res.words, score: SPX.res.score, text });
+  const box = document.getElementById("sp-result");
+  if (box) {
+    box.innerHTML = spResultHTML(q);
+    document.getElementById("sp-res")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+function spRate(g) {
+  if (!SPX?.att || ![1, 2, 3].includes(g)) return;
+  const days = St.speakRate(SPX.att, g);
+  SPX.rated = true;
+  toast(g === 1 ? "It comes back tomorrow" : `Back in ${days} day${days === 1 ? "" : "s"}`);
+  const q = SPQ.get(SPX.qid);
+  const box = document.getElementById("sp-result");
+  if (box && q) box.innerHTML = spResultHTML(q);
+}
+function spClaude() {
+  if (!SPX?.res) return;
+  const q = SPQ.get(SPX.qid);
+  if (!q) return;
+  const prompt = Sp.claudePrompt({ q, text: SPX.text, res: SPX.res, firm: q.firm || spFirm(), stories: Sp.storiesFor(q, sbData()) });
+  openExternal(Sp.claudeUrl(prompt));
+}
+function spAgain() {
+  if (!SPX) return;
+  dictStop();
+  spStop();
+  SPX = { qid: SPX.qid, secs: 0, t0: 0, run: false, text: "", res: null, att: null, rated: false, noDict: SPX.noDict };
+  render();
+  window.scrollTo(0, 0);
+}
+function spGoNext() {
+  const q = spNext(SPX?.qid || "");
+  if (q) location.hash = `#/iq/${enc(q.id)}`;
+}
+
+function viewStory(id) {
+  const d = sbData();
+  const s = d?.stories?.find((x) => x.id === id);
+  if (!s) return show(`<p class="empty">${d ? "That story isn't in your story bank any more." : "Your story bank isn't loaded on this device."} <a href="#/interview/stories">Your stories</a></p>`, "consult", "pen-consult");
+  const tags = new Set(s.tags || []);
+  const best = spQs().filter((q) => (!q.firm || q.firm === spFirm()) && (q.tags || []).some((t) => tags.has(t)))
+    .map((q, i) => [q, (q.tags || []).filter((t) => tags.has(t)).length, i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([q]) => q);
+  const practise = best.find((q) => q.set === "story") || best[0];
+  const list = (arr) => ((arr || []).length ? `<ul>${arr.map((x) => `<li>${inline(x)}</li>`).join("")}</ul>` : "");
+  show(`<p class="small mt0"><a href="#/interview/stories">Your stories</a></p>
+    <h1>${esc(s.title)}</h1>
+    <p class="small">${esc([s.when, s.award].filter(Boolean).join(" · "))}</p>
+    <section class="sheet pen-edge pen-consult">
+      <div class="kicker">In one line</div>
+      <p class="topic sm">${inline(s.hook || "")}</p>
+      ${s.sixty ? `<div class="kicker">The 60-second version</div><div class="prose">${md(s.sixty)}</div>` : ""}
+      ${practise ? `<div class="btnrow"><a class="btn pen" href="#/iq/${enc(practise.id)}">Practise telling it</a></div>` : ""}
+    </section>
+    <h2>STAR</h2>
+    <div class="prose sp-star">
+      ${s.s ? `<p><b>Situation.</b> ${inline(s.s)}</p>` : ""}
+      ${s.t ? `<p><b>Task.</b> ${inline(s.t)}</p>` : ""}
+      ${(s.a || []).length ? `<p><b>Action.</b></p>${list(s.a)}` : ""}
+      ${(s.r || []).length ? `<p><b>Result.</b></p>${list(s.r)}` : ""}
+      ${s.learn ? `<p><b>Close with.</b> ${inline(s.learn)}</p>` : ""}
+    </div>
+    ${(s.numbers || []).length ? `<h2>Numbers to know</h2><div class="chips">${s.numbers.map((n) => `<span class="chip static">${esc(n)}</span>`).join("")}</div>` : ""}
+    ${s.careful ? `<p class="sp-warn">${inline(s.careful)}</p>` : ""}
+    ${(s.add || []).length ? `<h2>Fill in before you use it</h2><div class="prose">${list(s.add)}</div>` : ""}
+    ${best.length ? `<h2>Good for</h2><ul class="rows">${best.slice(0, 6).map((q) => `<li><a class="row pen-consult" href="#/iq/${enc(q.id)}"><div class="row-t"><span>${esc(q.q)}</span></div></a></li>`).join("")}</ul>` : ""}`, "consult", "pen-consult");
 }
 
 // ---------------------------------------------------------------- mental strength
@@ -2260,6 +2677,18 @@ function onClick(e) {
       if (St.markGuide(el.dataset.guide)) toast("Guide read. Now try the role-play.");
       render();
       break;
+    case "sp-start": spStart(); break;
+    case "sp-stop": spStop(); break;
+    case "sp-dict": if (SPX?.dictOn) dictStop(); else dictStart(); break;
+    case "sp-check": spCheck(); break;
+    case "sp-claude": spClaude(); break;
+    case "sp-rate": spRate(Number(el.dataset.g)); break;
+    case "sp-next": spGoNext(); break;
+    case "sp-again": spAgain(); break;
+    case "sp-firm": St.speakFirm(el.dataset.f || ""); render(); break;
+    case "sb-save": sbSave(); break;
+    case "sb-reload": sbLoad().then(() => { toast("Story bank reloaded"); render(); }).catch((err) => toast(err.message, 4500)); break;
+    case "sb-forget": sbForget(); break;
     case "speak-start": startSpeak(); break;
     case "speak-stop": stopSpeak(false); break;
     case "speak-new": {
@@ -2491,6 +2920,8 @@ function onInput(e) {
     St.setPlanNote(Number(t.dataset.plannote), t.value);
   } else if (t.dataset.rec) {
     (UI.rec[t.dataset.rec] ||= { traps: [] })[t.dataset.k] = t.value;
+  } else if (t.dataset.sptext !== undefined && SPX) {
+    SPX.text = t.value;
   } else if (t.dataset.thdraft !== undefined) {
     UI.thDraft = t.value;
   } else if (t.dataset.numsearch !== undefined) {

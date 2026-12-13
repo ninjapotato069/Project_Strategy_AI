@@ -1,10 +1,10 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "released": "2026-12-13",
   "notes": [
-    "Daily sets: 10 new questions and a guesstimate puzzle a day; the next set unlocks once you finish the last one",
-    "20 new puzzle types, from ATMs and hospital beds to toll plazas and biryani orders",
-    "With an ANTHROPIC_API_KEY secret, the refresh writes new questions and a puzzle every day"
+    "Speak mode: answer 57 Big 4 interview questions out loud against the clock, with an instant delivery check",
+    "One tap sends your answer to Claude to score the content and write a stronger version",
+    "Your private story bank loads next to each question, and weak answers come back first"
   ],
   "android": {
     "versionCode": 1,

@@ -8,7 +8,7 @@ const PREFIX = "psai-";
 const SHELL_CACHE = `${PREFIX}shell-${VERSION}-${BUILD}`;
 const DATA_CACHE = `${PREFIX}data`;
 const SHELL = [
-  "./", "index.html", "css/app.css", "js/app.js", "js/core.js", "js/gen.js", "js/store.js", "js/update.js", "js/vault.js",
+  "./", "index.html", "css/app.css", "js/app.js", "js/core.js", "js/gen.js", "js/store.js", "js/update.js", "js/vault.js", "js/speak.js",
   "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png",
   "fonts/ibm-plex-sans-latin-400-normal.woff2", "fonts/ibm-plex-sans-latin-500-normal.woff2",
   "fonts/ibm-plex-sans-latin-600-normal.woff2", "fonts/ibm-plex-sans-latin-700-normal.woff2",

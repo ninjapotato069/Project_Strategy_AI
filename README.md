@@ -1,6 +1,6 @@
 # Project Strategy AI
 
-A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, **PM, Lean and Six Sigma**, and **data and business analysis** interviews, plus a **soft skills** coach, **mental strength** training and a private **thinking partner** for what's on your mind. It installs on your phone's home screen, works offline, and refreshes four times a day.
+A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, **PM, Lean and Six Sigma**, and **data and business analysis** interviews, plus **Speak mode** for answering Big 4 interview questions out loud, a **soft skills** coach, **mental strength** training and a private **thinking partner** for what's on your mind. It installs on your phone's home screen, works offline, and refreshes four times a day.
 
 **Open the app:** https://ninjapotato069.github.io/Project_Strategy_AI/
 **Android app:** [ProjectStrategyAI.apk](https://ninjapotato069.github.io/Project_Strategy_AI/apk/ProjectStrategyAI.apk) (also on the **Me** tab)
@@ -43,6 +43,17 @@ Plus 143 scenario questions, a daily set (below), and practice that never runs o
 **A new set unlocks each day, but only once the previous set is finished.** An unfinished set carries over to the next day (it never piles up), and finishing a carried-over set unlocks today's set straight away. So you get at most one new set a day. Your place is saved: leave mid-set and you pick up at the next unanswered question. A finished set earns 50 XP.
 
 **New questions every day (optional):** with the `ANTHROPIC_API_KEY` secret set, each day's refresh also writes four new scenario questions (the tracks take turns) and one new guesstimate puzzle, checked before they're saved to `content/fresh_questions.md` and `content/fresh_puzzles.md`. They go first in your next set; the puzzles also appear under **Consulting → Guesstimates → Daily puzzles**. It uses Claude Sonnet by default (set a repository variable `FRESH_MODEL` to change it). Without the key, sets draw on the built-in questions, cards and puzzle generator, which last for months before anything repeats.
+
+## Speak mode
+
+**Consulting → Interview**, or **Today → Speak mode**. 57 questions from Big 4 consulting interviews to answer out loud against the clock: fit and motivation, behavioural (STAR), case openers, insurance and operations, and firm-specific sets for Deloitte, EY, KPMG and PwC.
+
+- Start the clock, dictate with your keyboard's mic (or **Dictate** in Chrome), then tap **Check my answer**. The delivery check covers length, the opening, structure, numbers, ownership ("I" against "we"), fillers and hedges.
+- **Score with Claude** opens Claude with your answer and an interviewer's brief: scores, the two biggest fixes, a stronger version and the next follow-up.
+- Rate each answer and the question comes back tomorrow, in 3 days, or in a week or more. **Practise now** picks what's due first, then the core questions you haven't answered.
+- **Your stories:** your STAR stories and answer outlines live in a private repository, never in this one. Save a fine-grained GitHub token for that repository only, with **Contents: Read-only**, on the **Your stories** screen. They load onto that device and appear next to the questions they answer.
+
+Questions live in `content/speak.md`. Your answers stay on your device with the rest of your progress.
 
 ## Soft skills
 

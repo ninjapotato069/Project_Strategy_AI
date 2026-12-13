@@ -29,6 +29,27 @@ class BuildTest(unittest.TestCase):
         lib = json.loads(build_content.OUT.read_text()) if code == 0 else None
         return code, lib
 
+    def test_speak_questions(self):
+        code, lib = self.build()
+        self.assertEqual(code, 0)
+        sp = lib["speak"]
+        self.assertEqual([s["id"] for s in sp["sets"]], ["fit", "story", "case", "domain", "firm"])
+        self.assertGreaterEqual(len(sp["questions"]), 40)
+        ids = {q["id"] for q in sp["questions"]}
+        for core in ("s:tmay", "s:why-consulting", "s:why-now", "s:why-deloitte", "s:why-ey", "s:why-kpmg", "s:why-pwc"):
+            self.assertIn(core, ids)
+        self.assertEqual({q["firm"] for q in sp["questions"] if q["set"] == "firm"}, {"deloitte", "ey", "kpmg", "pwc"})
+        self.assertTrue(all(20 <= q["secs"] <= 300 and q["test"] and q["shape"] for q in sp["questions"]))
+        self.assertTrue(all(q.get("tags") for q in sp["questions"] if q["set"] == "story"), "stories can be matched")
+
+    def test_speak_rejects_bad_questions(self):
+        (self.tmp / "content/speak.md").write_text("# Firm-specific\n\n## Why us?\nsecs: 900\ntest: x\nshape: y\n")
+        code, _ = self.build()
+        self.assertEqual(code, 1)
+        joined = " ".join(build_content.errors)
+        self.assertIn("secs must be", joined)
+        self.assertIn("need a firm", joined)
+
     def test_real_content_builds_cleanly(self):
         code, lib = self.build()
         self.assertEqual(code, 0)

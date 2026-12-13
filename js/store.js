@@ -30,6 +30,8 @@ function fresh() {
     thoughts: { list: [], x: {}, gone: [] },
     // daily sets: a new set each day, but only once the one before is finished
     sets: { n: 0, at: null, items: [], puzzle: null, ans: [], score: 0, guess: null, done: null, seenQ: [], seenN: [], seenG: [], hist: {} },
+    // Speak mode: interview answers spoken out loud (newest first), per-question review boxes, the firm being practised for
+    speak: { att: [], q: {}, firm: "" },
     settings: { goal: 60, theme: "auto", newPerDay: 15 },
   };
 }
@@ -745,6 +747,8 @@ export const BADGES = [
   { id: "kims3", name: "Eagle eye", desc: "Get full marks in Kim's game at level 3", test: (s) => (s.mind?.kims?.best?.[3] || 0) >= 16 },
   { id: "insight1", name: "Thinking partner", desc: "Get an insight on one of your thoughts", test: (s) => (s.thoughts?.list || []).some((t) => t.ins) },
   { id: "numbers9", name: "Know your numbers", desc: "Score 9 or more in a Numbers sprint", test: (s) => (s.drills?.best?.numbers?.score || 0) >= 9 },
+  { id: "speak10", name: "On the record", desc: "Answer 10 interview questions out loud in Speak mode", test: (s) => (s.speak?.att || []).length >= 10 },
+  { id: "speak5", name: "Story-ready", desc: "Nail 5 different behavioural questions in Speak mode", test: (s, l) => speakNailed(s, l) >= 5 },
 ];
 
 export function checkBadges() {
@@ -761,6 +765,57 @@ export function checkBadges() {
     }
   }
 }
+
+// ---------- speak mode (interview answers out loud) ----------
+const SPEAK_KEEP = 150; // attempts kept on the device, newest first
+const SPEAK_XP = 15, SPEAK_XP_AFTER = 5, SPEAK_FULL_PER_DAY = 10;
+
+/** Save a checked answer. Checking the same take again updates it (no extra XP). */
+export function speakRecord(a) {
+  const sp = S.speak;
+  const att = { ...a, text: String(a.text || "").slice(0, 4000) };
+  const st = (sp.q[att.q] ||= { n: 0, best: 0, last: 0, b: 0, due: 0 });
+  const i = sp.att.findIndex((x) => x.id === att.id);
+  if (i >= 0) {
+    sp.att[i] = { ...sp.att[i], ...att };
+    st.best = Math.max(st.best, att.score || 0);
+    save();
+    return false;
+  }
+  sp.att.unshift(att);
+  if (sp.att.length > SPEAK_KEEP) sp.att.length = SPEAK_KEEP;
+  st.n += 1;
+  st.last = att.at;
+  st.best = Math.max(st.best, att.score || 0);
+  if (!st.due || st.due > att.at + 10 * 60000) st.due = att.at + 10 * 60000; // back soon until you rate it
+  const t = today();
+  t.sp = (t.sp || 0) + 1;
+  award(t.sp <= SPEAK_FULL_PER_DAY ? SPEAK_XP : SPEAK_XP_AFTER, "speak");
+  return true;
+}
+
+/** Your own rating of a take: 1 = needs work (tomorrow), 2 = OK (3 days), 3 = nailed it (a week, then longer). */
+export function speakRate(attId, grade) {
+  const a = S.speak.att.find((x) => x.id === attId);
+  if (!a) return null;
+  a.r = grade;
+  const st = (S.speak.q[a.q] ||= { n: 1, best: a.score || 0, last: a.at, b: 0, due: 0 });
+  st.b = grade === 1 ? 1 : grade === 2 ? Math.min(Math.max(st.b, 2), 3) : Math.min(5, Math.max(3, st.b + 1));
+  st.due = Date.now() + INTERVALS[st.b] * DAY;
+  save();
+  checkBadges();
+  return INTERVALS[st.b];
+}
+
+export function speakFirm(f) {
+  S.speak.firm = f || "";
+  save();
+}
+
+const speakNailed = (s, l) => {
+  const ids = new Set(l?.speakStory || []);
+  return new Set((s.speak?.att || []).filter((a) => a.r === 3 && ids.has(a.q)).map((a) => a.q)).size;
+};
 
 // ---------- settings & data ----------
 export function setSetting(k, v) {

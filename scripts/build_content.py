@@ -26,6 +26,9 @@ Practice keys:  practice.md: '# Ladder' rungs (lvl, do); '# Speaking prompts' (t
 Plan keys:      mind_plan.md: '# ' = block, each '## ' = one day of the 30-day programme, in order:
                 time, do, why, card (names separated by ;), tool, reflect
 Number keys:    numbers.md: '# ' = field, each '## ' = one number: v, n, fmt, unit, asof, src, note, max
+Speak keys:     speak.md: '# ' = set (Fit and motivation, Behavioural (STAR), Case openers,
+                Insurance and operations, Firm-specific), each '## ' = a question to answer out loud:
+                id, secs, test, shape, ex, fu, tips, tags, firm, core, link
 
 Run:  python3 scripts/build_content.py          (exit 1 on errors)
 """
@@ -73,6 +76,11 @@ PLAN_DAYS = 30
 NUMBER_KEYS = {"v", "n", "fmt", "unit", "asof", "src", "note", "max"}
 NUMBER_FMTS = {"count", "intl", "inr", "usd", "pct", "num"}
 LIST_KEYS = {"no"}
+SPEAK_FILE = "speak.md"
+SPEAK_KEYS = {"id", "secs", "test", "shape", "ex", "fu", "tips", "tags", "firm", "core", "link"}
+SPEAK_SETS = {"Fit and motivation": "fit", "Behavioural (STAR)": "story", "Case openers": "case",
+              "Insurance and operations": "domain", "Firm-specific": "firm"}
+SPEAK_FIRMS = {"deloitte", "ey", "kpmg", "pwc"}
 
 KEY_RE = re.compile(r"^([a-z]+):\s?(.*)$")
 UNITS = {
@@ -565,6 +573,60 @@ def build_numbers() -> list[dict]:
     return fields
 
 
+def build_speak() -> dict:
+    """speak.md -> {sets: [{id, name}], questions: [...]} for Speak mode (questions answered out loud)."""
+    path = CONTENT / SPEAK_FILE
+    if not path.exists():
+        return {"sets": [], "questions": []}
+    sets: list[dict] = []
+    questions: list[dict] = []
+    seen: set[str] = set()
+    for e in parse_file(path, SPEAK_KEYS):
+        f = e["fields"]
+        where = f"{path.name}:{e['line']} '{e['title'][:50]}'"
+        sid = SPEAK_SETS.get(e["cat"])
+        if not sid:
+            errors.append(f"{where}: unknown set '{e['cat']}'")
+            continue
+        if not any(x["id"] == sid for x in sets):
+            sets.append({"id": sid, "name": e["cat"]})
+        for req in ("secs", "test", "shape"):
+            if not f.get(req):
+                errors.append(f"{where}: missing {req}")
+        try:
+            secs = int(f.get("secs", "0"))
+            if not 20 <= secs <= 300:
+                raise ValueError
+        except ValueError:
+            errors.append(f"{where}: secs must be a whole number from 20 to 300")
+            secs = 90
+        qid = "s:" + slug(f.get("id") or e["title"])
+        if qid in seen:
+            errors.append(f"{where}: duplicate question id {qid}")
+        seen.add(qid)
+        q = {"id": qid, "set": sid, "q": e["title"], "secs": secs}
+        for k in ("test", "shape", "ex", "fu", "tips", "link"):
+            if f.get(k):
+                q[k] = f[k]
+        tags = [t.strip().lower() for t in f.get("tags", "").split(",") if t.strip()]
+        if tags:
+            q["tags"] = tags
+        if f.get("firm"):
+            firm = f["firm"].strip().lower()
+            if firm in SPEAK_FIRMS:
+                q["firm"] = firm
+            else:
+                errors.append(f"{where}: firm must be one of {', '.join(sorted(SPEAK_FIRMS))}")
+        if sid == "firm" and "firm" not in q:
+            errors.append(f"{where}: firm-specific questions need a firm")
+        if f.get("link") and not f["link"].startswith("#/"):
+            errors.append(f"{where}: link must be an app route starting with #/")
+        if f.get("core", "").strip().lower() in ("yes", "true", "1"):
+            q["core"] = True
+        questions.append(q)
+    return {"sets": sets, "questions": questions}
+
+
 def main() -> int:
     cards, tracks = build_cards()
     cases = build_cases()
@@ -575,6 +637,7 @@ def main() -> int:
     practice = build_practice(index, guides)
     mind = build_mind_plan(index)
     numbers = build_numbers()
+    speak = build_speak()
     for w in warnings:
         print("warn:", w)
     if errors:
@@ -594,6 +657,7 @@ def main() -> int:
         "practice": practice,
         "mind": mind,
         "numbers": numbers,
+        "speak": speak,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(lib, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -601,7 +665,8 @@ def main() -> int:
     print(f"library.json: {len(cards)} cards ({per}), {len(cases)} cases, "
           f"{len(guesses)} guesstimates, {len(questions)} questions, {len(guides)} guides, "
           f"{len(practice['items'])} practices, {len(mind['days'])} programme days, "
-          f"{sum(len(g['items']) for g in numbers)} numbers, {len(warnings)} warning(s)")
+          f"{sum(len(g['items']) for g in numbers)} numbers, {len(speak['questions'])} speak questions, "
+          f"{len(warnings)} warning(s)")
     return 0
 
 
