@@ -1089,15 +1089,15 @@ function stopSpeak(full) {
 // ---------------------------------------------------------------- speak mode (interview answers out loud)
 const SPQ = new Map(); // id -> Speak mode question
 const SP_SET_NAME = { fit: "Fit and motivation", story: "Behavioural (STAR)", case: "Case openers", domain: "Insurance and operations", firm: "Firm-specific" };
-const JR_KEY = "psai.jr"; // read-only GitHub token for the private story bank: this device only, never exported
-const SB_KEY = "psai.sb"; // the story bank as last loaded, so it works offline: this device only, never exported
-const SB_URL = "https://api.github.com/repos/ninjapotato069/Job_Repository/contents/interview/story_bank.json";
+const SBC_KEY = "psai.sbc"; // the story bank's unlock code: this device only, never exported
+const SB_KEY = "psai.sb"; // the story bank as last opened, so it works offline: this device only, never exported
+const SB_URL = "data/stories.sealed.json"; // sealed in the private repository, opened here with the code
 const SB_TTL = 6 * 3600000;
 const SRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
 let SB = null; // { at, data }
 let SPX = null; // the take in progress: { qid, secs, t0, run, text, res, att, at, rated, rec, dictOn, base, fin, noDict }
 
-const jrToken = () => { try { return localStorage.getItem(JR_KEY) || ""; } catch { return ""; } };
+const sbCode = () => { try { return localStorage.getItem(SBC_KEY) || ""; } catch { return ""; } };
 function sbCached() {
   if (SB) return SB;
   try { SB = JSON.parse(localStorage.getItem(SB_KEY) || "null"); } catch { SB = null; }
@@ -1105,17 +1105,12 @@ function sbCached() {
 }
 const sbData = () => sbCached()?.data || null;
 
-async function sbLoad(token = jrToken()) {
-  if (!token) throw new Error("Paste your token first.");
-  let r;
-  try {
-    r = await fetch(SB_URL, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github.raw+json" }, cache: "no-store" });
-  } catch { throw new Error("Couldn't reach GitHub. Check your connection and try again."); }
-  if (r.status === 401) throw new Error("GitHub didn't accept that token. Check you copied all of it.");
-  if (r.status === 403 || r.status === 404) throw new Error("This token can't read Job_Repository. Give it that repository with Contents: Read-only.");
-  if (!r.ok) throw new Error(`GitHub answered ${r.status}. Try again in a minute.`);
+async function sbLoad(code = sbCode()) {
+  if (!Sp.normCode(code)) throw new Error("Paste your unlock code first.");
+  let sealed;
+  try { sealed = await fetchJSON(SB_URL); } catch { throw new Error("Couldn't load the story bank. Check your connection and try again."); }
   let data;
-  try { data = await r.json(); } catch { throw new Error("The story bank file isn't valid JSON."); }
+  try { data = await Sp.openBank(code, sealed); } catch { throw new Error("That code doesn't open the story bank. Copy it again from your Claude chat."); }
   if (!Array.isArray(data?.stories)) throw new Error("That file isn't a story bank.");
   SB = { at: Date.now(), data };
   try { localStorage.setItem(SB_KEY, JSON.stringify(SB)); } catch { /* storage full: keep it for this session */ }
@@ -1124,25 +1119,25 @@ async function sbLoad(token = jrToken()) {
 /** Refresh a stale story bank in the background; redraw list screens only, never a take in progress. */
 function sbRefresh() {
   const c = sbCached();
-  if (!jrToken() || (c && Date.now() - c.at < SB_TTL)) return;
-  sbLoad().then(() => { if (/^#\/(interview|story\/)/.test(location.hash)) render(); }).catch(() => { /* offline or token revoked: keep the cached copy */ });
+  if (!sbCode() || (c && Date.now() - c.at < SB_TTL)) return;
+  sbLoad().then(() => { if (/^#\/(interview|story\/)/.test(location.hash)) render(); }).catch(() => { /* offline: keep the copy already here */ });
 }
 async function sbSave() {
-  const tok = (document.getElementById("sb-token")?.value || "").trim() || jrToken();
+  const code = (document.getElementById("sb-code")?.value || "").trim() || sbCode();
   const msg = document.getElementById("sb-msg");
-  if (!tok) { if (msg) msg.textContent = "Paste your token first."; return; }
-  if (msg) msg.textContent = "Loading your stories…";
+  if (!Sp.normCode(code)) { if (msg) msg.textContent = "Paste your unlock code first."; return; }
+  if (msg) msg.textContent = "Unlocking…";
   try {
-    await sbLoad(tok);
-    try { localStorage.setItem(JR_KEY, tok); } catch { /* storage blocked */ }
-    toast(`Story bank loaded: ${sbData().stories.length} stories`);
+    await sbLoad(code);
+    try { localStorage.setItem(SBC_KEY, code); } catch { /* storage blocked */ }
+    toast(`Story bank unlocked: ${sbData().stories.length} stories`);
     render();
   } catch (err) { if (msg) msg.textContent = err.message; }
 }
 function sbForget() {
-  try { localStorage.removeItem(JR_KEY); localStorage.removeItem(SB_KEY); } catch { /* storage blocked */ }
+  try { localStorage.removeItem(SBC_KEY); localStorage.removeItem(SB_KEY); } catch { /* storage blocked */ }
   SB = null;
-  toast("Story bank and token removed from this device");
+  toast("Story bank locked and removed from this device");
   render();
 }
 
@@ -1215,29 +1210,24 @@ function practiseHTML() {
         <div class="stat"><div class="v">${avg}</div><div class="k">delivery, last 10</div></div>
         <div class="stat"><div class="v">${spDue()}</div><div class="k">due again</div></div></div>
     </section>
-    ${sbData() ? "" : `<p class="small" style="margin-top:10px"><a href="#/interview/stories">Connect your story bank</a> to see your own stories and answer outlines next to each question.</p>`}
+    ${sbData() ? "" : `<p class="small" style="margin-top:10px"><a href="#/interview/stories">Unlock your story bank</a> to see your own stories and answer outlines next to each question.</p>`}
     ${sets}`;
 }
 
-function connectHTML(hasToken) {
+function connectHTML(hasCode) {
   return `<section class="sheet pen-edge pen-consult">
-      <h2 class="mt0">Connect your story bank</h2>
-      <p class="sub">Your stories and personal answers live in your private Job_Repository, not in this public app. Add a read-only GitHub token once and they load here and stay on this device.</p>
-      <ol class="prose small sp-steps">
-        <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">a new fine-grained token on GitHub</a>.</li>
-        <li>Under <b>Repository access</b> choose <b>Only select repositories</b> and pick <b>Job_Repository</b>. Under <b>Permissions</b> set <b>Contents</b> to <b>Read-only</b>. Generate it and copy it.</li>
-        <li>Paste it here. It's never included in exports.</li>
-      </ol>
-      <label class="small" for="sb-token">Token</label>
-      <input class="field" id="sb-token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
-      <div class="btnrow"><button class="btn pen" data-act="sb-save">Load my stories</button></div>
-      <p class="small" id="sb-msg" aria-live="polite">${hasToken ? "A token is saved but the stories haven't loaded yet. Tap Load my stories to try again." : "Meanwhile you can read them in the GitHub app: Job_Repository → interview → STORY_BANK.md."}</p>
+      <h2 class="mt0">Unlock your story bank</h2>
+      <p class="sub">Your stories and answer outlines are in this app, sealed: this repository is public, so only your unlock code opens them. Paste the code from your Claude chat once and they open on this device and stay here.</p>
+      <label class="small" for="sb-code">Unlock code</label>
+      <input class="field sp-code" id="sb-code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX-XXXXX-XXXXX">
+      <div class="btnrow"><button class="btn pen" data-act="sb-save">Unlock</button></div>
+      <p class="small" id="sb-msg" aria-live="polite">${hasCode ? "Your code is saved but the stories haven't opened yet. Tap Unlock to try again." : "The code is kept only on this device and is never included in exports."}</p>
     </section>`;
 }
 
 function storiesHTML() {
   const d = sbData();
-  if (!jrToken() || !d) return connectHTML(!!jrToken());
+  if (!sbCode() || !d) return connectHTML(!!sbCode());
   const rows = d.stories.map((s) => `<li><a class="row pen-consult" href="#/story/${enc(s.id)}"><div class="row-t"><span>${esc(s.title)}</span></div>
       <div class="row-d">${esc(s.hook || "")}</div><div class="row-m">${esc((s.tags || []).join(", "))}</div></a></li>`).join("");
   const nums = (d.numbers || []).map((n) => `<span class="chip static">${esc(n)}</span>`).join("");
@@ -1246,8 +1236,8 @@ function storiesHTML() {
     ${nums ? `<h2>Numbers to know cold</h2><div class="chips">${nums}</div>` : ""}
     ${(d.notes || []).length ? `<h2>Before the interview</h2><div class="prose"><ul>${d.notes.map((n) => `<li>${inline(n)}</li>`).join("")}</ul></div>` : ""}
     <details class="bk"><summary>Story bank settings</summary>
-      <p class="small">Loaded from your private Job_Repository ${timeAgo(sbCached().at / 1000)}${d.updated ? `, last edited ${esc(d.updated)}` : ""}. It stays on this device and isn't included in exports.</p>
-      <div class="btnrow"><button class="btn ghost pen sm" data-act="sb-reload">Reload now</button><button class="btn ghost sm" data-act="sb-forget">Remove from this device</button></div>
+      <p class="small">Opened ${timeAgo(sbCached().at / 1000)}${d.updated ? `, last edited ${esc(d.updated)}` : ""}. It stays on this device, refreshes when the stories change, and isn't included in exports.</p>
+      <div class="btnrow"><button class="btn ghost pen sm" data-act="sb-reload">Refresh now</button><button class="btn ghost sm" data-act="sb-forget">Lock and remove</button></div>
     </details>`;
 }
 
@@ -1289,7 +1279,7 @@ function viewSpeakQ(id) {
       ${more("What they're testing", md(q.test))}
       ${more("How to shape it", md(bullets(q.shape)))}
       ${mine ? more("Your outline", md(mine.text || "") + (mine.note ? `<p class="small">${inline(mine.note)}</p>` : "")) : ""}
-      ${storyList ? more("Your stories for this", storyList) : q.set === "story" && !sbData() ? `<p class="small sp-hint"><a href="#/interview/stories">Connect your story bank</a> to see your matching stories here.</p>` : ""}
+      ${storyList ? more("Your stories for this", storyList) : q.set === "story" && !sbData() ? `<p class="small sp-hint"><a href="#/interview/stories">Unlock your story bank</a> to see your matching stories here.</p>` : ""}
       ${q.link ? `<p class="small sp-hint"><a href="${esc(q.link)}">Work a full case first</a></p>` : ""}
       <div class="clock" id="sp-clock" role="timer" aria-live="off">${Sp.mmss(SPX.secs)}</div>
       <div class="btnrow"><button class="btn pen" id="sp-go" data-act="sp-start">Start the clock</button>
@@ -2687,7 +2677,7 @@ function onClick(e) {
     case "sp-again": spAgain(); break;
     case "sp-firm": St.speakFirm(el.dataset.f || ""); render(); break;
     case "sb-save": sbSave(); break;
-    case "sb-reload": sbLoad().then(() => { toast("Story bank reloaded"); render(); }).catch((err) => toast(err.message, 4500)); break;
+    case "sb-reload": sbLoad().then(() => { toast("Story bank refreshed"); render(); }).catch((err) => toast(err.message, 4500)); break;
     case "sb-forget": sbForget(); break;
     case "speak-start": startSpeak(); break;
     case "speak-stop": stopSpeak(false); break;

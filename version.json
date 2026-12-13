@@ -1,10 +1,10 @@
 {
-  "version": "1.6.0",
-  "released": "2026-12-13",
+  "version": "1.6.1",
+  "released": "2026-12-14",
   "notes": [
-    "Speak mode: answer 57 Big 4 interview questions out loud against the clock, with an instant delivery check",
-    "One tap sends your answer to Claude to score the content and write a stronger version",
-    "Your private story bank loads next to each question, and weak answers come back first"
+    "Your stories unlock with a code: no GitHub token needed",
+    "Firm-specific answers now name a recent report from each Big 4 firm",
+    "Speak mode: 57 Big 4 interview questions to answer out loud, with a delivery check and one-tap scoring by Claude"
   ],
   "android": {
     "versionCode": 1,

@@ -557,7 +557,7 @@ details.rec dd { margin: 0; white-space: pre-wrap; }
 .sp-open { margin: 10px 0 0; font-style: italic; }
 .sp-star p { margin-bottom: 4px; }
 .sp-warn { border-left: 3px solid var(--red); background: var(--paper-sunk); border-radius: 4px; padding: 8px 12px; font-size: 14px; margin: 14px 0 0; }
-.sp-steps { padding-left: 20px; margin: 6px 0 12px; }
+.sp-code { font-family: var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
 .sp-transcript { white-space: pre-wrap; font-size: 14px; color: var(--ink-2); margin: 6px 0 8px; }
 details.sp-att summary { display: flex; justify-content: space-between; gap: 10px; }
 details.sp-att summary b { font-family: var(--hand); color: var(--pen); font-size: 18px; line-height: 1; }

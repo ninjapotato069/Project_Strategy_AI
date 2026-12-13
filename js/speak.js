@@ -171,3 +171,25 @@ export function storiesFor(q, bank, n = 2) {
   return bank.stories.map((s, i) => [s, (s.tags || []).filter((t) => want.has(t)).length, i])
     .filter(([, k]) => k > 0).sort((a, b) => b[1] - a[1] || a[2] - b[2]).slice(0, n).map(([s]) => s);
 }
+
+// ---------- the story bank: sealed in this public repository, opened on the phone with Rohan's unlock code ----------
+const SB_AAD = "psai-sb1"; // must match interview/build_story_bank.py in the private repository
+/** "abcde-fghjk …" -> "ABCDEFGHJK…": spaces, dashes and case don't matter. */
+export const normCode = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+function unb64u(text) {
+  const s = String(text || "").replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(s + "===".slice((s.length + 3) % 4));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+/** Open the sealed story bank (PBKDF2-SHA256, then AES-256-GCM). Throws on a wrong code or a damaged file. */
+export async function openBank(code, sealed) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error("This browser can't unlock the story bank.");
+  if (!sealed || sealed.kdf !== "PBKDF2-SHA256" || !sealed.ct) throw new Error("That file isn't a sealed story bank.");
+  const te = new TextEncoder();
+  const base = await subtle.importKey("raw", te.encode(normCode(code)), "PBKDF2", false, ["deriveKey"]);
+  const key = await subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: unb64u(sealed.salt), iterations: sealed.iter },
+    base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+  const plain = await subtle.decrypt({ name: "AES-GCM", iv: unb64u(sealed.iv), additionalData: te.encode(SB_AAD) }, key, unb64u(sealed.ct));
+  return JSON.parse(new TextDecoder().decode(plain));
+}

@@ -51,7 +51,7 @@ Plus 143 scenario questions, a daily set (below), and practice that never runs o
 - Start the clock, dictate with your keyboard's mic (or **Dictate** in Chrome), then tap **Check my answer**. The delivery check covers length, the opening, structure, numbers, ownership ("I" against "we"), fillers and hedges.
 - **Score with Claude** opens Claude with your answer and an interviewer's brief: scores, the two biggest fixes, a stronger version and the next follow-up.
 - Rate each answer and the question comes back tomorrow, in 3 days, or in a week or more. **Practise now** picks what's due first, then the core questions you haven't answered.
-- **Your stories:** your STAR stories and answer outlines live in a private repository, never in this one. Save a fine-grained GitHub token for that repository only, with **Contents: Read-only**, on the **Your stories** screen. They load onto that device and appear next to the questions they answer.
+- **Your stories:** your STAR stories and answer outlines are written in a private repository and published here only sealed (`data/stories.sealed.json`: PBKDF2 and AES-256-GCM). Paste your unlock code once on the **Your stories** screen; they open on that device and appear next to the questions they answer.
 
 Questions live in `content/speak.md`. Your answers stay on your device with the rest of your progress.
 

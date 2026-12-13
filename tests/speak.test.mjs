@@ -1,7 +1,8 @@
 // Speak mode helpers. Run: node --test tests/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyse, opening, queue, nextQuestion, claudePrompt, claudeUrl, storiesFor, wordCount } from "../js/speak.js";
+import { readFileSync } from "node:fs";
+import { analyse, opening, queue, nextQuestion, claudePrompt, claudeUrl, storiesFor, wordCount, openBank } from "../js/speak.js";
 
 const story = { id: "s:x", set: "story", secs: 120, q: "Tell me about a process you improved", tags: ["process", "cost"] };
 const fit = { id: "s:y", set: "fit", secs: 60, q: "Why consulting?" };
@@ -73,4 +74,12 @@ test("Claude prompt carries the question, the answer and the facts, and fits in 
   assert.match(p, /Verified facts/);
   const long = claudePrompt({ q: story, text: STRONG.repeat(40), res, stories: Array(5).fill({ title: "T", sixty: "x ".repeat(400) }) });
   assert.ok(claudeUrl(long).length < 9000, `url length ${claudeUrl(long).length}`);
+});
+
+test("the sealed story bank opens with the right code only", async () => {
+  const sealed = JSON.parse(readFileSync(new URL("./fixtures/stories.sealed.json", import.meta.url), "utf8"));
+  const bank = await openBank(" test2-code3 abcde-fghjk ", sealed); // spaces, dashes and case don't matter
+  assert.equal(bank.stories[0].title, "Test story");
+  await assert.rejects(openBank("TEST2-CODE3-ABCDE-FGHJX", sealed));
+  await assert.rejects(openBank("TEST2-CODE3-ABCDE-FGHJK", { kdf: "nope" }), /isn't a sealed story bank/);
 });
