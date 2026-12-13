@@ -6,7 +6,7 @@ A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, *
 **Android app:** [ProjectStrategyAI.apk](https://ninjapotato069.github.io/Project_Strategy_AI/apk/ProjectStrategyAI.apk) (also on the **Me** tab)
 
 <p>
-  <img src="docs/today.png" width="250" alt="Today screen: daily XP run chart, review queue, daily challenge and the latest drop">
+  <img src="docs/today.png" width="250" alt="Today screen: daily XP run chart, review queue, daily set and the latest drop">
   <img src="docs/case.png" width="250" alt="A consulting case revealed step by step">
   <img src="docs/drill.png" width="250" alt="A generated earned-value question with a worked solution">
 </p>
@@ -22,14 +22,27 @@ A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, *
 | Soft Skills | 107 tips in 9 categories: conversation, beating the freeze, listening, speaking and storytelling, workplace communication, feedback and hard conversations, influence and networking, emotional intelligence, presence. Research claims name their study |
 | Mental Strength | 60 techniques in 7 categories: pressure control, thought control, military mindset, the Stoic toolkit, field awareness, pressure-proofing (spotting manipulation and holding your ground), and learning like an expert. Each names the study or source behind it |
 
-Plus 143 scenario questions, and practice that never runs out:
+Plus 143 scenario questions, a daily set (below), and practice that never runs out:
 
 - **Case maths sprints:** 13 generators (percentages, CAGR, breakeven, payback, perpetuity, elasticity, unit conversions)
 - **PM and Six Sigma formula sprints:** 16 generators (EVM, PERT, critical path, takt, Little's Law, OEE, DPMO, Cpk, RTY, FMEA, EMV, velocity)
 - **Analytics maths sprints:** 14 generators (funnels, A/B significance, sample size, confidence intervals, z-scores, NPS, DAU/MAU, CLV, persistency, APE)
-- **Improvised guesstimates:** 15 templates (cities, markets, operations, AI infrastructure) with randomised assumptions and a worked driver tree
+- **Improvised guesstimates:** 35 templates (cities, markets, operations, public services, AI infrastructure) with randomised assumptions and a worked driver tree: over 300 different puzzles
 - **Numbers sprints:** 10 questions at a time from the fingertip numbers, with plausible wrong answers and the source in the explanation
 - **Speak for 60 seconds:** 40 impromptu topics with a timer, for answering on the spot without freezing
+
+## Daily sets
+
+**Today → Daily set.** Each set is 10 questions you haven't had yet and one guesstimate puzzle:
+
+- four scenario questions from four different tracks (all six take turns, soft skills and mental strength included);
+- three cards you haven't learnt yet, from three more tracks;
+- a case-maths problem, a PM or analytics problem, and a fingertip number;
+- a puzzle: a classic guesstimate every third set, otherwise the next type in a fixed rotation of 35, so no two days in a row repeat a type.
+
+**A new set unlocks each day, but only once the previous set is finished.** An unfinished set carries over to the next day (it never piles up), and finishing a carried-over set unlocks today's set straight away. So you get at most one new set a day. Your place is saved: leave mid-set and you pick up at the next unanswered question. A finished set earns 50 XP.
+
+**New questions every day (optional):** with the `ANTHROPIC_API_KEY` secret set, each day's refresh also writes four new scenario questions (the tracks take turns) and one new guesstimate puzzle, checked before they're saved to `content/fresh_questions.md` and `content/fresh_puzzles.md`. They go first in your next set; the puzzles also appear under **Consulting → Guesstimates → Daily puzzles**. It uses Claude Sonnet by default (set a repository variable `FRESH_MODEL` to change it). Without the key, sets draw on the built-in questions, cards and puzzle generator, which last for months before anything repeats.
 
 ## Soft skills
 
@@ -46,7 +59,7 @@ Guides live in `content/guides.md` and practices in `content/practice.md`.
 
 - **30-day programme:** one drill a day (5 to 15 minutes) in five six-day blocks: steady the body, control your thoughts, think like a soldier, think like a Stoic, sharpen your edge. A new day unlocks each calendar day after you finish the one before, and each day has a reflection question.
 - **Tools:** a breathing pacer (box breathing and cyclic sighing, with optional vibration so you can close your eyes), Kim's game at three levels (the scout and sniper memory drill), a thought record (Ellis's ABC model, taught by the US Army as ATC) and the Army's after-action review. Records stay on your device.
-- **Techniques and quiz:** 60 cards and 34 real-life scenarios. Soft-skills and mental-strength scenarios take turns in the daily challenge.
+- **Techniques and quiz:** 60 cards and 34 real-life scenarios, which also come up in daily sets.
 
 The cards are in `content/mind.md` and the programme in `content/mind_plan.md`.
 
@@ -68,7 +81,7 @@ The key stays on the device and isn't included in exports, so keep a copy in a p
 
 A GitHub Action runs at about 06:40, 12:40, 18:40 and 22:40 IST. It:
 
-1. Rebuilds the library from `content/*.md`, after turning any words you dropped into cards, and writes insights on any thoughts you sent (see below).
+1. Rebuilds the library from `content/*.md`, after writing the day's new questions (with `ANTHROPIC_API_KEY`), turning any words you dropped into cards, and writing insights on any thoughts you sent.
 2. Pulls AI headlines from Hacker News, Hugging Face daily papers, and lab and media feeds.
 3. Matches headlines against the glossary to build the **buzz radar**: concepts in the news, models, companies, and new terms to look up.
 4. Publishes a new **drop**: 10 cards (trending concepts plus a rotation across all six tracks), led by up to 4 of your new words, plus one case and one guesstimate.
@@ -103,7 +116,7 @@ Download the APK on your phone, open it from your downloads, and allow installs 
 
 ## Gamification
 
-XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), a daily challenge, four drops a day, a conversation ladder, a 30-day mental strength programme, and 35 badges.
+XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), daily sets, four drops a day, a conversation ladder, a 30-day mental strength programme, and 36 badges.
 
 ## Add or edit content
 

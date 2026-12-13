@@ -1,6 +1,6 @@
 // Project Strategy AI: views, router and sessions.
 import * as St from "./store.js";
-import { drillItem, drillTopics, guessItem, GUESS, scoreGuess } from "./gen.js";
+import { drillItem, drillTopics, guessItem, GUESS, GUESS_ORDER, scoreGuess } from "./gen.js";
 import {
   rngFrom, pick, sample, shuffle, dayKey, addDays, fmtBig, fmtIntl, fmtBoth, fmtIN, trimNum,
   parseNum, maskTerms, firstSentence, cmpVer, numberQuestion,
@@ -428,7 +428,6 @@ function viewToday() {
   const due = St.dueIds([...CARDS.keys()]).length;
   const drop = currentDrop();
   const dropDone = !!s.drops[drop.id];
-  const daily = s.daily[dayKey()];
   const newLeft = St.newLeftToday();
   const refreshed = FEED?.updated ? `, updated ${fmtClock(FEED.updated)}` : "";
   show(`
@@ -439,7 +438,7 @@ function viewToday() {
     </section>
     <div class="tiles">
       <a class="tile pen-ink" href="#/study/due"><span>Due for review</span><span class="big">${due}</span><b>${due ? "Review now" : "All caught up"}</b></a>
-      <a class="tile pen-consult ${daily ? "done" : "hot"}" href="#/daily"><span>Daily challenge</span><span class="big">${daily ? daily.score + "/10" : "10"}</span><b>${daily ? "Done today" : "10 questions, +50 XP"}</b></a>
+      ${setTile()}
       <a class="tile pen-ai ${dropDone ? "done" : ""}" href="#/drop"><span>${esc(drop.label)}</span><span class="big">${drop.cards.length}</span><b>${dropDone ? "Collected" : "Fresh cards, +30 XP"}</b></a>
       <a class="tile pen-pm" href="#/study/new"><span>Learn new</span><span class="big">${Math.min(newLeft, 10)}</span><b>${newLeft ? "Next new cards" : "Today's new cards done"}</b></a>
     </div>
@@ -1828,20 +1827,133 @@ function buildQuiz(src, n = 10) {
   return shuffle(items, rng);
 }
 
-function buildDaily() {
-  const rng = rngFrom(`daily-${dayKey()}`);
-  const qs = (t) => LIB.questions.filter((q) => q.track === t);
-  const cards = (t, k) => sample(rng, learnIds(t).filter((id) => !id.startsWith("custom:") && !CARDS.get(id).inbox), k).map((id) => cardQuestion(CARDS.get(id), rng));
-  const items = [
-    ...cards("ai", 1), scenarioItem(pick(rng, qs("ai")), rng),
-    ...cards("consult", 1), drillAsItem(drillItem("math", rng), "consult"),
-    ...cards("pm", 1), scenarioItem(pick(rng, qs("pm")), rng),
-    ...cards("data", 1), scenarioItem(pick(rng, qs("data")), rng), drillAsItem(drillItem("data", rng), "data"),
-    // soft skills and mental strength take turns, day by day
-    ...[dayNum(dayKey()) % 2 ? "mind" : "soft", "soft", "mind"].map((t) => qs(t)).filter((q) => q.length).slice(0, 1).map((q) => scenarioItem(pick(rng, q), rng)),
-  ];
-  if (items.length < 10) items.push(...cards("ai", 10 - items.length));
-  return shuffle(items, rng);
+// ---------------------------------------------------------------- daily sets
+// A set is 10 questions you haven't had yet plus one guesstimate puzzle. The store hands out a new set each day,
+// but only once the previous set is finished; an unfinished set carries over.
+const SET_SCEN = 4, SET_CARDS = 3;
+
+/** Never-seen items first (in random order), otherwise the one seen longest ago. */
+function staleFirst(rng, pool, seenArr) {
+  if (!pool.length) return null;
+  const pos = new Map(seenArr.map((id, i) => [id, i]));
+  const unseen = pool.filter((x) => !pos.has(x.id));
+  if (unseen.length) return pick(rng, unseen);
+  return pool.reduce((a, b) => (pos.get(a.id) <= pos.get(b.id) ? a : b));
+}
+
+function buildSet(n) {
+  if (!LIB?.cards?.length) return null;
+  const D = St.state().sets;
+  const rng = rngFrom(`set-${n}`);
+  const qs = LIB.questions || [];
+  const items = [];
+  const seen = { q: [], n: [], g: [] };
+  // scenario questions: ones the refresh wrote recently come first, then one from each track in turn
+  const scen = qs.filter((q) => q.added && !D.seenQ.includes(q.id)).sort((a, b) => b.added.localeCompare(a.added)).slice(0, SET_SCEN);
+  for (let k = 0; scen.length < SET_SCEN && k < TRACKS.length * 2; k++) {
+    const t = TRACKS[(n * SET_SCEN + k) % TRACKS.length];
+    if (k < TRACKS.length && scen.some((q) => q.track === t)) continue;
+    const q = staleFirst(rng, qs.filter((x) => x.track === t && !scen.includes(x)), D.seenQ);
+    if (q) scen.push(q);
+  }
+  for (const q of scen) { items.push({ ...scenarioItem(q, rng), fresh: !!q.added }); seen.q.push(q.id); }
+  // cards you haven't learnt yet, from three more tracks
+  for (let k = 0, got = 0; got < SET_CARDS && k < TRACKS.length; k++) {
+    const t = TRACKS[(n * SET_CARDS + k + 1) % TRACKS.length];
+    const fresh = St.newIds(NEW_ORDER[t]).filter((id) => !id.startsWith("custom:") && !CARDS.get(id)?.inbox && !isQA(CARDS.get(id)));
+    const id = fresh[0] || pick(rng, learnIds(t));
+    if (!id) continue;
+    items.push(cardQuestion(CARDS.get(id), rng));
+    got++;
+  }
+  // two worked problems and a fingertip number
+  items.push(drillAsItem(drillItem("math", rng), "consult"));
+  const other = n % 2 ? "data" : "pm";
+  items.push(drillAsItem(drillItem(other, rng), other));
+  const num = staleFirst(rng, numberPool(""), D.seenN);
+  if (num) { items.push({ ...numberQuestion(num, rng), lvl: 2, track: "consult", drill: true }); seen.n.push(num.id); }
+  // the puzzle: a new one the refresh wrote, a classic every third set, otherwise the next type in the rotation
+  const tried = St.state().guesses;
+  const curated = (LIB.guesses || []).filter((g) => !D.seenG.includes(g.id) && !tried[g.id]);
+  const freshG = curated.filter((g) => g.added).sort((a, b) => b.added.localeCompare(a.added));
+  let puzzle = freshG.length ? { id: freshG[0].id } : curated.length && n % 3 === 1 ? { id: pick(rng, curated).id } : null;
+  for (let k = 0; !puzzle && k < GUESS_ORDER.length; k++) {
+    const key = GUESS_ORDER[(n + k) % GUESS_ORDER.length];
+    for (let t = 0; t < 8 && !puzzle; t++) {
+      const g = guessItem(rngFrom(`set-${n}-${key}-${t}`), key);
+      if (!D.seenG.includes(`gen:${g.q}`)) puzzle = { gen: g };
+    }
+  }
+  puzzle ||= { gen: guessItem(rng) };
+  seen.g.push(puzzle.id || `gen:${puzzle.gen.q}`);
+  return { items: shuffle(items, rng), puzzle, seen };
+}
+
+/** The current set's puzzle as { g, gen }, or null if a curated one has left the library. */
+function setPuzzle() {
+  const P = St.state().sets.puzzle;
+  if (!P) return null;
+  if (P.gen) return { g: P.gen, gen: true };
+  const g = (LIB.guesses || []).find((x) => x.id === P.id);
+  return g ? { g, gen: false } : null;
+}
+
+function setTile() {
+  const st = St.ensureSet(buildSet);
+  if (!st.total) return `<a class="tile pen-consult" href="#/daily"><span>Daily set</span><span class="big">…</span><b>Loading</b></a>`;
+  const left = st.total - st.answered + (st.puzzle && !st.guess ? 1 : 0);
+  if (st.done) return `<a class="tile pen-consult done" href="#/daily"><span>Daily set ${st.n}</span><span class="big">${st.score}/${st.total}</span><b>Done. New set tomorrow</b></a>`;
+  const note = st.carried ? "Carried over: finish to unlock today's" : st.answered ? "to go" : `${st.total} questions and a puzzle`;
+  return `<a class="tile pen-consult hot" href="#/daily"><span>Daily set ${st.n}</span><span class="big">${left}</span><b>${note}</b></a>`;
+}
+
+function viewDaily() {
+  const finishedHere = SESSION?.kind === "set" && SESSION.finished && SESSION.n === St.state().sets.n;
+  const st = finishedHere ? St.setState() : St.ensureSet(buildSet);
+  const D = St.state().sets;
+  if (!D.items.length) return show(`<h1>Daily set</h1><p class="empty">The questions are still loading. Try again in a moment.</p>`, "today", "pen-consult");
+  let S = SESSION;
+  if (!S || S.kind !== "set" || S.n !== D.n) {
+    S = SESSION = { kind: "set", n: D.n, items: D.items, i: 0, picked: null, score: D.score, mistakes: [], xp0: St.state().xp, input: "", approach: "", result: null };
+  }
+  const open = D.items.findIndex((_, i) => !Number.isInteger(D.ans[i]));
+  if (S.picked === null) S.i = open === -1 ? D.items.length : open;
+  S.score = D.score;
+  const title = `Daily set ${D.n}`;
+  const sub = st.carried ? `Carried over from ${shortDate(D.at)}. Finish it to unlock today's set.`
+    : S.i === 0 && S.picked === null ? `${D.items.length} questions you haven't had yet, then a guesstimate puzzle. A new set arrives each day once this one is done.` : "";
+  if (S.i < D.items.length) return sessionQuizView({ title, sub, tab: "today", pen: "pen-consult", last: "On to the puzzle", onFinish: () => {} });
+  if (S.mistakes.length) LAST_MISTAKES = S.mistakes.slice();
+  const P = setPuzzle();
+  if (!P && !D.guess) { St.puzzleSet({ skip: true }); return viewDaily(); }
+  if (D.guess && !S.result) S.result = D.guess.skip ? { you: null, score: null } : { you: D.guess.you, score: scoreGuess(D.guess.you, P ? guessMeta(P.g, P.gen).ref : 0) };
+  if (!D.guess) {
+    return show(`<h1>${esc(title)}</h1>
+      ${sub ? `<p class="sub">${esc(sub)}</p>` : ""}
+      <div class="progress-line"><span>Questions: ${D.score}/${D.items.length} right</span>${meter(100)}<span>Last step</span></div>
+      <div class="kicker pen-consult">${P.gen ? "Puzzle of the day" : esc(P.g.type || "Guesstimate")}</div>
+      <h2 class="mt0">${esc(guessMeta(P.g, P.gen).title)}</h2>
+      ${guessFormHTML(P.g, P.gen, S)}`, "today", "pen-consult");
+  }
+  // the set is finished
+  const now = St.setState();
+  const verdict = S.result?.score ? `Puzzle: ${S.result.score.label}` : "Puzzle: answer revealed";
+  const next = now.done && !now.waiting
+    ? `<p>Today's set is ready.</p><div class="btnrow"><button class="btn pen" data-act="set-next">Start set ${D.n + 1}</button></div>`
+    : `<p class="mt0">Set ${D.n + 1} unlocks tomorrow.</p>`;
+  show(`<h1>${esc(title)}</h1>
+    <section class="sheet pen-edge pen-consult">
+      <div class="spread"><span class="score-big">${D.score}/${D.items.length}</span><span class="small">${esc(verdict)}</span></div>
+      <p>Set complete: +50 XP.${D.score >= 8 ? " Strong set." : D.score >= 5 ? " Solid: the misses are in your review queue." : " Worth reviewing the misses."}</p>
+      ${next}
+      <div class="btnrow">${S.mistakes.length ? `<a class="btn ghost" href="#/study/mistakes">Study the ${S.mistakes.length} you missed</a>` : ""}<a class="btn ghost" href="#/today">Back to Today</a></div>
+    </section>
+    ${P ? `<h2>The puzzle</h2><p class="sub">${esc(guessMeta(P.g, P.gen).title)}</p>${guessResultHTML(P.g, P.gen, S.result, S.approach)}` : ""}
+    <h2>Want more today?</h2>
+    <ul class="rows">
+      <li><a class="row pen-consult" href="#/guess/new"><div class="row-t">Improvise a guesstimate</div><div class="row-d">A fresh market-sizing problem with a worked driver tree.</div></a></li>
+      <li><a class="row pen-ink" href="#/study/due"><div class="row-t">Review what's due</div><div class="row-d">Spaced repetition on the cards you've met.</div></a></li>
+    </ul>`, "today", "pen-consult");
 }
 
 function questionHTML(it, picked) {
@@ -1860,18 +1972,19 @@ function questionHTML(it, picked) {
   return `<div class="q">${md(it.q)}</div><div class="opts">${opts}</div>${fb}`;
 }
 
-function sessionQuizView({ title, tab, pen, onFinish }) {
+function sessionQuizView({ title, tab, pen, onFinish, sub = "", last = "See results" }) {
   const S = SESSION;
   if (S.i >= S.items.length) return onFinish();
   const it = S.items[S.i];
   const answered = S.picked !== null;
   const timer = S.kind === "drill" ? `<span class="timer" id="timer">${mmss((Date.now() - S.t0) / 1000)}</span>` : "";
   show(`<h1>${esc(title)}</h1>
+    ${sub ? `<p class="sub">${esc(sub)}</p>` : ""}
     <div class="progress-line"><span>${S.i + 1} of ${S.items.length}</span>${meter((S.i / S.items.length) * 100)}<span>${S.score} right</span>${timer}</div>
     <section class="sheet pen-edge ${PEN[it.track] || pen}">
-      ${it.scenario ? `<div class="kicker">Interview scenario</div>` : it.drill ? `<div class="kicker">Worked problem</div>` : ""}
+      ${it.fresh ? `<div class="kicker">New question</div>` : it.scenario ? `<div class="kicker">Interview scenario</div>` : it.drill ? `<div class="kicker">Worked problem</div>` : ""}
       ${questionHTML(it, S.picked)}
-      ${answered ? `<div class="btnrow"><button class="btn pen" data-act="next">${S.i + 1 < S.items.length ? "Next question" : "See results"}</button></div>` : ""}
+      ${answered ? `<div class="btnrow"><button class="btn pen" data-act="next">${S.i + 1 < S.items.length ? "Next question" : esc(last)}</button></div>` : ""}
     </section>
     <p class="small" style="margin-top:10px">Keys: 1–4 to answer, Enter for next.</p>`, tab, pen);
   if (S.kind === "drill" && !answered) {
@@ -1908,22 +2021,6 @@ function viewQuiz(src) {
   sessionQuizView({
     title, tab, pen,
     onFinish: () => { LAST_MISTAKES = SESSION.mistakes.slice(); finishSummary(title, `<p>${SESSION.score >= 8 ? "Strong round." : SESSION.score >= 5 ? "Solid. The misses are now in your review queue." : "Worth another pass: study the misses, then retry."}</p>`, tab, pen); },
-  });
-}
-
-function viewDaily() {
-  const key = `daily-${dayKey()}`;
-  if (!SESSION || SESSION.kind !== "quiz" || SESSION.src !== key) {
-    SESSION = { kind: "quiz", src: key, items: buildDaily(), i: 0, picked: null, score: 0, mistakes: [], xp0: St.state().xp, daily: true };
-  }
-  const done = St.state().daily[dayKey()];
-  sessionQuizView({
-    title: "Daily challenge", tab: "today", pen: "pen-consult",
-    onFinish: () => {
-      LAST_MISTAKES = SESSION.mistakes.slice();
-      const first = St.recordDaily(SESSION.score);
-      finishSummary("Daily challenge", `<p>${first ? "Daily bonus: +50 XP. A new challenge unlocks tomorrow." : `Practice round. Your scored attempt today was ${done ? done.score : SESSION.score}/10.`}</p>`, "today", "pen-consult");
-    },
   });
 }
 
@@ -2027,6 +2124,43 @@ function ratioBar(you, ref) {
     <div class="ratio-l"><span>10× low</span><span>reference</span><span>10× high</span></div>`;
 }
 
+function guessMeta(g, gen) {
+  const isMoney = gen ? g.money : /₹/.test(g.answer || "");
+  return {
+    title: gen ? g.q : g.title, ref: gen ? g.ref : g.ans, isMoney,
+    fmt: (v) => (isMoney ? `₹${fmtBig(v)} (₹${fmtIntl(v)})` : g.mw ? `${fmtIN(v, 0)} MW` : fmtBoth(v)),
+  };
+}
+
+function guessFormHTML(g, gen, S) {
+  const parsed = parseNum(S.input);
+  return `<div class="sheet pen-edge pen-consult">
+      <p class="sub mt0">Structure it first: segment, state assumptions, calculate, sanity-check. Then commit to a number.${gen ? " Assumptions are revealed after you answer." : ""}</p>
+      <label class="lab" for="g-in">Your estimate${gen ? ` (${esc(g.unit)})` : ""}</label>
+      <input id="g-in" class="field" inputmode="decimal" autocomplete="off" placeholder="e.g. 8 lakh, 1.2M, 3 crore, 45000" value="${esc(S.input)}" data-guess-input>
+      <p class="small" id="g-parsed" style="margin:6px 0 0">${parsed ? `Reads as ${esc(fmtBoth(parsed))}` : "Use lakh, crore, k, M or B if you like."}</p>
+      <label class="lab" for="g-app">Your approach (optional)</label>
+      <textarea id="g-app" class="field" data-guess-approach placeholder="Population → households → share that…">${esc(S.approach)}</textarea>
+      <div class="btnrow"><button class="btn pen" data-act="guess-check" ${parsed ? "" : "disabled"}>Check my estimate</button><button class="btn ghost" data-act="guess-skip">Show the answer</button></div>
+    </div>`;
+}
+
+function guessResultHTML(g, gen, r, mine) {
+  const m = guessMeta(g, gen);
+  const approach = gen ? `<ol class="steps">${g.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : `<div class="prose">${md(g.approach)}</div>`;
+  const assume = gen ? `<h3>Assumptions used</h3><table class="assume">${g.assume.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(String(v))}</td></tr>`).join("")}</table>` : "";
+  return `<div class="sheet pen-edge pen-consult">
+      ${r?.score ? `<div class="spread"><span class="score-big" style="font-size:40px">${esc(r.score.label)}</span><span class="small">+${r.score.xp} XP</span></div>
+        <p>You said <b>${esc(m.isMoney ? m.fmt(r.you) : fmtBoth(r.you))}</b>; the reference is <b>${esc(m.fmt(m.ref))}</b>. ${r.score.ratio < 1.05 ? "Spot on." : `You're ${r.score.ratio >= 10 ? fmtIN(Math.round(r.score.ratio), 0) : trimNum(r.score.ratio, 1)}× ${r.you > m.ref ? "high" : "low"}.`}</p>${ratioBar(r.you, m.ref)}`
+        : `<p>Reference answer: <b>${esc(m.fmt(m.ref))}</b></p>`}
+      ${!gen ? `<p class="sub">${esc(g.answer)}</p>` : ""}
+      <h3>A strong approach</h3>${approach}${assume}
+      ${!gen && g.check ? `<h3>Sanity check</h3><div class="prose">${md(g.check)}</div>` : ""}
+      <h3>Tip</h3><p>${esc(gen ? g.tip : g.tips || "")}</p>
+      ${mine ? `<h3>Your approach</h3><p class="small">${esc(mine)}</p>` : ""}
+    </div>`;
+}
+
 function viewGuess(id) {
   const gen = id === "new";
   if (!SESSION || SESSION.kind !== "guess" || SESSION.src !== id) {
@@ -2035,41 +2169,12 @@ function viewGuess(id) {
   const S = SESSION;
   const g = S.item;
   if (!g) return show(`<p class="empty">Guesstimate not found.</p>`, "consult", "pen-consult");
-  const title = gen ? g.q : g.title;
-  const refVal = gen ? g.ref : g.ans;
-  const isMoney = gen ? g.money : /₹/.test(g.answer || "");
-  const fmtRef = (v) => (isMoney ? `₹${fmtBig(v)} (₹${fmtIntl(v)})` : g.mw ? `${fmtIN(v, 0)} MW` : fmtBoth(v));
-  const parsed = parseNum(S.input);
-  let body = "";
-  if (!S.result) {
-    body = `<div class="sheet pen-edge pen-consult">
-        <p class="sub mt0">Structure it first: segment, state assumptions, calculate, sanity-check. Then commit to a number.${gen ? " Assumptions are revealed after you answer." : ""}</p>
-        <label class="lab" for="g-in">Your estimate${gen ? ` (${esc(g.unit)})` : ""}</label>
-        <input id="g-in" class="field" inputmode="decimal" autocomplete="off" placeholder="e.g. 8 lakh, 1.2M, 3 crore, 45000" value="${esc(S.input)}" data-guess-input>
-        <p class="small" id="g-parsed" style="margin:6px 0 0">${parsed ? `Reads as ${esc(fmtBoth(parsed))}` : "Use lakh, crore, k, M or B if you like."}</p>
-        <label class="lab" for="g-app">Your approach (optional)</label>
-        <textarea id="g-app" class="field" data-guess-approach placeholder="Population → households → share that…">${esc(S.approach)}</textarea>
-        <div class="btnrow"><button class="btn pen" data-act="guess-check" ${parsed ? "" : "disabled"}>Check my estimate</button><button class="btn ghost" data-act="guess-skip">Show the answer</button></div>
-      </div>`;
-  } else {
-    const r = S.result;
-    const approach = gen ? `<ol class="steps">${g.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : `<div class="prose">${md(g.approach)}</div>`;
-    const assume = gen ? `<h3>Assumptions used</h3><table class="assume">${g.assume.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(String(v))}</td></tr>`).join("")}</table>` : "";
-    body = `<div class="sheet pen-edge pen-consult">
-        ${r.score ? `<div class="spread"><span class="score-big" style="font-size:40px">${esc(r.score.label)}</span><span class="small">+${r.score.xp} XP</span></div>
-          <p>You said <b>${esc(isMoney ? fmtRef(r.you) : fmtBoth(r.you))}</b>; the reference is <b>${esc(fmtRef(refVal))}</b>. ${r.score.ratio < 1.05 ? "Spot on." : `You're ${trimNum(r.score.ratio, r.score.ratio >= 10 ? 0 : 1)}× ${r.you > refVal ? "high" : "low"}.`}</p>${ratioBar(r.you, refVal)}`
-          : `<p>Reference answer: <b>${esc(fmtRef(refVal))}</b></p>`}
-        ${!gen ? `<p class="sub">${esc(g.answer)}</p>` : ""}
-        <h3>A strong approach</h3>${approach}${assume}
-        ${!gen && g.check ? `<h3>Sanity check</h3><div class="prose">${md(g.check)}</div>` : ""}
-        <h3>Tip</h3><p>${esc(gen ? g.tip : g.tips || "")}</p>
-        ${S.approach ? `<h3>Your approach</h3><p class="small">${esc(S.approach)}</p>` : ""}
-      </div>
+  const body = !S.result ? guessFormHTML(g, gen, S)
+    : `${guessResultHTML(g, gen, S.result, S.approach)}
       <div class="btnrow">${gen ? `<button class="btn pen" data-act="guess-new">Another guesstimate</button>` : `<a class="btn pen" href="#/guess/new">Improvise a new one</a>`}<a class="btn ghost" href="#/consult/guess">All guesstimates</a></div>`;
-  }
   show(`<p class="small mt0"><a href="#/consult/guess">Back to guesstimates</a></p>
     <div class="kicker pen-consult">${gen ? "Improvised" : esc(g.type || "Guesstimate")}</div>
-    <h1>${esc(title)}</h1>${body}`, "consult", "pen-consult");
+    <h1>${esc(guessMeta(g, gen).title)}</h1>${body}`, "consult", "pen-consult");
 }
 
 // ---------------------------------------------------------------- me
@@ -2104,6 +2209,7 @@ function viewMe() {
       <div class="stat"><div class="v">${acc}</div><div class="k">quiz accuracy</div></div>
       <div class="stat"><div class="v">${Object.keys(s.cases).length}</div><div class="k">cases done of ${LIB.cases.length}</div></div>
       <div class="stat"><div class="v">${s.guessHits || 0}</div><div class="k">guesstimates within 2×</div></div>
+      <div class="stat"><div class="v">${Object.keys(s.sets.hist).length}</div><div class="k">daily sets finished</div></div>
       <div class="stat"><div class="v">${s.streak.freezes}</div><div class="k">streak freezes (earn one per 7 days)</div></div>
       <div class="stat pen-soft"><div class="v">${Object.values(s.practice.log).filter((l) => l.length).length}</div><div class="k">days of soft-skills practice</div></div>
       <div class="stat pen-soft"><div class="v">${s.practice.level}/${LIB.practice?.ladder?.length || 6}</div><div class="k">conversation ladder rung</div></div>
@@ -2133,7 +2239,7 @@ function viewMe() {
     </details>
     <div class="btnrow"><button class="btn ghost" data-act="reset" style="color:var(--red)">Reset all progress</button></div>
     <h2>About</h2>
-    <p class="sub">${LIB.cards.length} cards, ${LIB.cases.length} cases, ${LIB.guesses.length} classic guesstimates, ${LIB.questions.length} scenario questions, ${(LIB.guides || []).length} soft-skills guides, ${PRACTICE.size} daily practices, a ${PLAN().days.length}-day mental strength programme and ${(LIB.numbers || []).reduce((a, g) => a + g.items.length, 0)} fingertip numbers, plus unlimited generated drills. News, buzz radar and drops refresh four times a day (about 06:40, 12:40, 18:40 and 22:40 IST).${FEED?.updated ? ` Last refresh: ${new Date(FEED.updated).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.` : ""}</p>
+    <p class="sub">${LIB.cards.length} cards, ${LIB.cases.length} cases, ${LIB.guesses.length} classic guesstimates, ${LIB.questions.length} scenario questions, ${(LIB.guides || []).length} soft-skills guides, ${PRACTICE.size} daily practices, a ${PLAN().days.length}-day mental strength programme and ${(LIB.numbers || []).reduce((a, g) => a + g.items.length, 0)} fingertip numbers, plus unlimited generated drills and a new daily set each day once you've finished the last. News, buzz radar and drops refresh four times a day (about 06:40, 12:40, 18:40 and 22:40 IST).${FEED?.updated ? ` Last refresh: ${new Date(FEED.updated).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.` : ""}</p>
     <p class="sub">Add or edit content in the <a href="${REPO}/tree/main/content" target="_blank" rel="noopener">content folder on GitHub</a>; the next refresh publishes it.</p>`, "me", "pen-ink");
 }
 
@@ -2272,6 +2378,7 @@ function onClick(e) {
       else if (it.cardId) S.mistakes.push(it.cardId);
       if (S.kind === "drill" || it.drill) St.recordDrill(ok);
       else St.recordAnswer(ok, { cardId: it.cardId, lvl: it.lvl });
+      if (S.kind === "set") St.answerSet(S.i, i, ok);
       render();
       break;
     }
@@ -2294,17 +2401,27 @@ function onClick(e) {
     case "reveal": if (S?.kind === "case") { S.step++; render(); } break;
     case "caserate": if (S?.kind === "case" && !S.rated) { S.rated = true; St.recordCase(S.src, +el.dataset.r); render(); } break;
     case "guess-check": {
-      if (S?.kind !== "guess") break;
+      if (S?.kind !== "guess" && S?.kind !== "set") break;
+      const P = S.kind === "set" ? setPuzzle() : { g: S.item, gen: S.src === "new" };
+      if (!P) break;
       const you = parseNum(S.input);
-      const ref = S.src === "new" ? S.item.ref : S.item.ans;
-      const score = scoreGuess(you, ref);
+      const score = scoreGuess(you, guessMeta(P.g, P.gen).ref);
       if (!score) { toast("Enter a positive number, e.g. 8 lakh or 1.2M"); break; }
       S.result = { you, score };
-      St.recordGuess(S.src === "new" ? `gen:${S.item.gen}` : S.src, score.ratio, score.xp);
+      St.recordGuess(P.gen ? `gen:${P.g.gen}` : P.g.id, score.ratio, score.xp);
+      if (S.kind === "set") { St.puzzleSet({ ratio: score.ratio, you }); S.finished = true; }
       render();
+      window.scrollTo({ top: 0 });
       break;
     }
-    case "guess-skip": if (S?.kind === "guess") { S.result = { you: null, score: null }; render(); } break;
+    case "guess-skip":
+      if (S?.kind === "guess" || S?.kind === "set") {
+        S.result = { you: null, score: null };
+        if (S.kind === "set") { St.puzzleSet({ skip: true }); S.finished = true; }
+        render();
+      }
+      break;
+    case "set-next": SESSION = null; LAST_MISTAKES = []; render(); window.scrollTo({ top: 0 }); break;
     case "guess-new": SESSION = null; render(); window.scrollTo({ top: 0 }); break;
     case "addterm": {
       const e2 = (FEED?.buzz?.emerging || []).find((x) => x.term === el.dataset.term);
@@ -2382,14 +2499,14 @@ function onInput(e) {
     if (box) box.innerHTML = numbersList();
   } else if (t.dataset.note !== undefined && SESSION?.kind === "case") {
     SESSION.notes[t.dataset.note] = t.value;
-  } else if (t.dataset.guessInput !== undefined && SESSION?.kind === "guess") {
+  } else if (t.dataset.guessInput !== undefined && (SESSION?.kind === "guess" || SESSION?.kind === "set")) {
     SESSION.input = t.value;
     const p = parseNum(t.value);
     const out = document.getElementById("g-parsed");
     if (out) out.textContent = p ? `Reads as ${fmtBoth(p)}` : t.value ? "Not a number yet: try 8 lakh, 1.2M or 45000" : "Use lakh, crore, k, M or B if you like.";
     const btn = $view.querySelector('[data-act="guess-check"]');
     if (btn) btn.disabled = !p;
-  } else if (t.dataset.guessApproach !== undefined && SESSION?.kind === "guess") {
+  } else if (t.dataset.guessApproach !== undefined && (SESSION?.kind === "guess" || SESSION?.kind === "set")) {
     SESSION.approach = t.value;
   }
 }
@@ -2471,7 +2588,15 @@ async function boot() {
   document.addEventListener("change", onChangeEvt);
   document.addEventListener("keydown", onKey);
   // save straight away when the app goes to the background (Android may close it without warning)
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") St.flush(); });
+  // back in the app on a new day (left open overnight): redraw Today so the next daily set shows up
+  let shownDay = dayKey();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { St.flush(); return; }
+    if (dayKey() !== shownDay) {
+      shownDay = dayKey();
+      if (/^(#\/today|#\/daily|)$/.test(location.hash) && SESSION?.kind !== "set") render();
+    }
+  });
   window.addEventListener("pagehide", () => St.flush());
   window.__psaiFlush = () => St.flush(); // called by the Android app when it is paused
   render();

@@ -2,7 +2,7 @@
 // Pure functions (no DOM) so they can be unit-tested in Node.
 import {
   pick, randInt, jitter, clamp, shuffle, roundSig, trimNum, fmtIN, fmtBig, fmtIntl,
-  fmtPct, fmtSignedPct,
+  fmtPct, fmtSignedPct, rngFrom,
 } from "./core.js";
 
 // ---------- option builders ----------
@@ -1072,11 +1072,258 @@ const tplApiBill = (rng) => {
   };
 };
 
+
+// ---------- more puzzles (1.5): one new guesstimate in every daily set ----------
+const tplWeddingsCity = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5, life = pick(rng, [68, 70, 72]), bump = pick(rng, [1.1, 1.2, 1.3]), marry = pick(rng, [0.85, 0.9]);
+  const cohort = (pop / life) * bump, ref = (cohort * marry) / 2;
+  return {
+    q: `How many weddings happen in ${c.n} each year?`, unit: "weddings a year", ref,
+    assume: [["Population", fmtBig(pop)], ["Lifespan used to size one year's age group", life + " years"], ["Extra people in their twenties (cities draw them in)", trimNum(bump, 1) + "×"], ["Share who marry", fmtPct(marry, 0)]],
+    steps: [`One year's age group ≈ ${fmtBig(pop)} ÷ ${life} × ${trimNum(bump, 1)} ≈ ${fmtBig(cohort)}.`, `Marrying this year ≈ × ${fmtPct(marry, 0)} ≈ ${fmtBig(cohort * marry)} people.`, `Two people per wedding → ≈ ${fmtBig(ref)} weddings.`],
+    tip: "Population ÷ lifespan sizes any one-year age group. Many weddings happen in the home town, so a city full of migrants may host fewer than this.",
+  };
+};
+
+const tplAtms = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5, cash = pick(rng, [0.4, 0.5, 0.6]), per = pick(rng, [1, 1.5, 2]), cap = pick(rng, [80, 100, 120]);
+  const users = pop * 0.72 * cash, perDay = (users * per) / 30, ref = perDay / cap;
+  return {
+    q: `How many ATMs does ${c.n} need?`, unit: "ATMs", ref,
+    assume: [["Adults (72% of people)", fmtBig(pop * 0.72)], ["Adults who still take cash from ATMs", fmtPct(cash, 0)], ["Withdrawals per user a month", per], ["Withdrawals one ATM handles a day", cap]],
+    steps: [`ATM users ≈ ${fmtBig(pop * 0.72)} × ${fmtPct(cash, 0)} ≈ ${fmtBig(users)}.`, `Withdrawals a day ≈ ${fmtBig(users)} × ${per} ÷ 30 ≈ ${fmtBig(perDay)}.`, `ATMs ≈ ${fmtBig(perDay)} ÷ ${cap} ≈ ${fmtIN(Math.round(ref), 0)}.`],
+    tip: "UPI has cut cash use, so say how you'd adjust. India has roughly 2.5 lakh ATMs, about one for every 6,000 people.",
+  };
+};
+
+const tplBeds = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5, adm = pick(rng, [0.03, 0.04, 0.05]), inflow = pick(rng, [1.2, 1.3, 1.5]), stay = pick(rng, [4, 5, 6]), occ = pick(rng, [0.75, 0.8, 0.85]);
+  const admissions = pop * adm * inflow, inUse = (admissions * stay) / 365, ref = inUse / occ;
+  return {
+    q: `How many hospital beds does ${c.n} need?`, unit: "beds", ref,
+    assume: [["Population", fmtBig(pop)], ["People admitted to hospital in a year", fmtPct(adm, 0)], ["Patients coming in from outside the city", trimNum(inflow, 1) + "×"], ["Average stay", stay + " days"], ["Target occupancy", fmtPct(occ, 0)]],
+    steps: [`Admissions a year ≈ ${fmtBig(pop)} × ${fmtPct(adm, 0)} × ${trimNum(inflow, 1)} ≈ ${fmtBig(admissions)}.`, `Beds in use on a given day ≈ admissions × ${stay} days ÷ 365 ≈ ${fmtBig(inUse)}.`, `At ${fmtPct(occ, 0)} occupancy ≈ ${fmtIN(Math.round(ref), 0)} beds.`],
+    tip: "Demand at today's usage comes out well below the often-quoted target of 3 beds per 1,000 people. Say which one you're sizing.",
+  };
+};
+
+const tplTeachers = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5, kids = pick(rng, [0.18, 0.2, 0.22]), enrol = pick(rng, [0.9, 0.95]), ptr = pick(rng, [22, 25, 30]);
+  const pupils = pop * kids * enrol, ref = (pupils / ptr) * 1.1;
+  return {
+    q: `How many school teachers are there in ${c.n}?`, unit: "teachers", ref,
+    assume: [["Population", fmtBig(pop)], ["Children aged 6–17", fmtPct(kids, 0)], ["Enrolled in school", fmtPct(enrol, 0)], ["Pupils per teacher", ptr], ["Subject and support teachers on top", "10%"]],
+    steps: [`Pupils ≈ ${fmtBig(pop)} × ${fmtPct(kids, 0)} × ${fmtPct(enrol, 0)} ≈ ${fmtBig(pupils)}.`, `Class teachers ≈ ${fmtBig(pupils)} ÷ ${ptr} ≈ ${fmtBig(pupils / ptr)}.`, `+ 10% for subjects and support ≈ ${fmtBig(ref)} teachers.`],
+    tip: "India's Right to Education norms are 30 pupils per teacher in primary and 35 in upper primary; urban private schools often run lower.",
+  };
+};
+
+const tplSalons = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5, men = pick(rng, [0.8, 0.9]), women = pick(rng, [0.4, 0.5, 0.6]);
+  const chairs = pick(rng, [3, 4, 5]), perChair = pick(rng, [10, 12]), util = pick(rng, [0.45, 0.55]);
+  const menV = pop * 0.5 * men, womenV = pop * 0.5 * women * 0.5, visits = menV + womenV;
+  const cap = chairs * perChair * 26 * util, ref = visits / cap;
+  return {
+    q: `How many hair salons and barber shops are there in ${c.n}?`, unit: "salons", ref,
+    assume: [["Population (about half men, half women)", fmtBig(pop)], ["Men who use a salon, once a month", fmtPct(men, 0)], ["Women who use a salon, every two months", fmtPct(women, 0)], ["Chairs per salon", chairs], ["Services per chair per day", perChair], ["Open days a month", 26], ["Chair utilisation", fmtPct(util, 0)]],
+    steps: [`Visits a month ≈ ${fmtBig(menV)} by men + ${fmtBig(womenV)} by women ≈ ${fmtBig(visits)}.`, `One salon handles ${chairs} × ${perChair} × 26 × ${fmtPct(util, 0)} ≈ ${fmtIN(Math.round(cap), 0)} visits a month.`, `Salons ≈ ${fmtBig(visits)} ÷ ${fmtIN(Math.round(cap), 0)} ≈ ${fmtIN(Math.round(ref), 0)}.`],
+    tip: "Demand ÷ capacity per outlet. Children's haircuts and at-home salon apps are worth a mention.",
+  };
+};
+
+const DISHES = [{ n: "pizzas", share: 0.12 }, { n: "biryanis", share: 0.14 }, { n: "plates of momos", share: 0.05 }, { n: "burgers", share: 0.08 }];
+const tplFood = (rng) => {
+  const c = pick(rng, CITIES), d = pick(rng, DISHES);
+  const hh = (c.pop * 1e5) / c.hh, use = pick(rng, [0.25, 0.3, 0.35]), per = pick(rng, [3, 4, 6]), share = d.share * jitter(rng, 0.2);
+  const orders = (hh * use * per) / 30, ref = orders * share * 1.3;
+  const cap = d.n[0].toUpperCase() + d.n.slice(1);
+  return {
+    q: `How many ${d.n} are ordered through food-delivery apps in ${c.n} each day?`, unit: `${d.n} a day`, ref,
+    assume: [["Households", fmtBig(hh)], ["Households that order food online", fmtPct(use, 0)], ["Orders per ordering household a month", per], [`Orders that include ${d.n}`, fmtPct(share, 0)], [`${cap} per such order`, 1.3]],
+    steps: [`App orders a day ≈ ${fmtBig(hh)} × ${fmtPct(use, 0)} × ${per} ÷ 30 ≈ ${fmtBig(orders)}.`, `With ${d.n}: × ${fmtPct(share, 0)} ≈ ${fmtBig(orders * share)} orders, × 1.3 each ≈ ${fmtBig(ref)}.`],
+    tip: "Households, not people, place most delivery orders. Offices and hostels add a separate lunchtime segment.",
+  };
+};
+
+const tplOil = (rng) => {
+  const hh = 3.35e8, perHh = pick(rng, [1, 1.2, 1.4]), out = pick(rng, [0.15, 0.2, 0.25]);
+  const homeL = hh * perHh * 52, ref = (homeL * (1 + out) * 0.91) / 1000;
+  return {
+    q: "How much edible oil does India consume in a year?", unit: "tonnes a year", ref,
+    assume: [["Households", fmtBig(hh)], ["Cooking oil per household a week", trimNum(perHh, 1) + " litres"], ["Restaurants, street food and packaged food on top", fmtPct(out, 0)], ["Weight of a litre of oil", "0.91 kg"]],
+    steps: [`Home use ≈ ${fmtBig(hh)} × ${trimNum(perHh, 1)} L × 52 ≈ ${fmtBig(homeL)} litres a year.`, `+ ${fmtPct(out, 0)} outside the home ≈ ${fmtBig(homeL * (1 + out))} litres.`, `× 0.91 kg a litre ≈ ${fmtBig(ref * 1000)} kg ≈ ${fmtBig(ref)} tonnes.`],
+    tip: "Check per person: divide by 148 crore people; about 18 kg a person a year is a sensible reference. India imports more than half its edible oil.",
+  };
+};
+
+const tplBats = (rng) => {
+  const young = pick(rng, [50, 55]) * 1e7, playM = pick(rng, [0.25, 0.3, 0.35]), playF = pick(rng, [0.03, 0.05]), life = pick(rng, [2, 3]), inst = pick(rng, [1.1, 1.2]);
+  const players = young * (0.52 * playM + 0.48 * playF), ref = (players / life) * inst;
+  return {
+    q: "How many cricket bats are sold in India each year?", unit: "bats a year", ref,
+    assume: [["People aged 8–30", fmtBig(young)], ["Boys and men who play at least sometimes", fmtPct(playM, 0)], ["Girls and women who play", fmtPct(playF, 0)], ["A bat lasts", life + " years"], ["Schools, clubs and academies on top", trimNum(inst, 1) + "×"]],
+    steps: [`Players ≈ ${fmtBig(young)} × (52% × ${fmtPct(playM, 0)} + 48% × ${fmtPct(playF, 0)}) ≈ ${fmtBig(players)}.`, `Bats a year ≈ ${fmtBig(players)} ÷ ${life} ≈ ${fmtBig(players / life)}.`, `× ${trimNum(inst, 1)} for schools and clubs ≈ ${fmtBig(ref)}.`],
+    tip: "For market value, split cheap tennis-ball bats (most of the volume) from leather-ball bats (fewer, far pricier).",
+  };
+};
+
+const tplAcs = (rng) => {
+  const hh = 3.35e8, pen = pick(rng, [0.1, 0.12]), per = pick(rng, [1.3, 1.5]), life = pick(rng, [9, 10, 12]), grow = pick(rng, [0.01, 0.015, 0.02]), biz = pick(rng, [0.15, 0.2]);
+  const base = hh * pen * per, repl = base / life, fresh = hh * grow * 1.2, ref = (repl + fresh) * (1 + biz);
+  return {
+    q: "How many room air conditioners are sold in India each year?", unit: "ACs a year", ref,
+    assume: [["Households", fmtBig(hh)], ["Households with an AC", fmtPct(pen, 0)], ["ACs per AC-owning home", per], ["AC life", life + " years"], ["Households buying their first AC this year", fmtPct(grow, 1) + " of all"], ["Offices and shops on top", fmtPct(biz, 0)]],
+    steps: [`ACs in homes ≈ ${fmtBig(hh)} × ${fmtPct(pen, 0)} × ${per} ≈ ${fmtBig(base)}; replacements ≈ ÷ ${life} ≈ ${fmtBig(repl)}.`, `First-time buyers ≈ ${fmtBig(hh)} × ${fmtPct(grow, 1)} × 1.2 ACs ≈ ${fmtBig(fresh)}.`, `+ ${fmtPct(biz, 0)} for businesses ≈ ${fmtBig(ref)} a year.`],
+    tip: "Durables = replacements + new adopters. A hot summer can swing a year's AC sales by a quarter or more.",
+  };
+};
+
+const tplWater = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5, lpcd = pick(rng, [135, 150]), biz = pick(rng, [0.15, 0.2, 0.25]), loss = pick(rng, [0.2, 0.3, 0.35]);
+  const need = pop * lpcd * (1 + biz), ref = need / (1 - loss);
+  return {
+    q: `How much water does ${c.n}'s municipal supply pump each day?`, unit: "litres a day", ref,
+    assume: [["Population", fmtBig(pop)], ["Domestic use per person (urban norm)", lpcd + " litres a day"], ["Offices, shops, hotels and hospitals on top", fmtPct(biz, 0)], ["Lost to leaks and theft", fmtPct(loss, 0)]],
+    steps: [`Demand ≈ ${fmtBig(pop)} × ${lpcd} L × ${trimNum(1 + biz, 2)} ≈ ${fmtBig(need)} litres a day.`, `Pumped ≈ demand ÷ (1 − ${fmtPct(loss, 0)}) ≈ ${fmtBig(ref)} litres: about ${fmtIN(Math.round(ref / 1e6), 0)} million litres a day (MLD).`],
+    tip: "Indian utilities talk in MLD (million litres a day). Losses of 30% or more are common, so what's pumped isn't what's used.",
+  };
+};
+
+const tplLaptops = (rng) => {
+  const base = pick(rng, [5, 6, 7]) * 1e7, life = pick(rng, [4, 5, 6]), fresh = pick(rng, [20, 30, 40]) * 1e5, used = pick(rng, [0.05, 0.1]);
+  const ref = (base / life + fresh) * (1 - used);
+  return {
+    q: "How many new laptops are sold in India each year?", unit: "laptops a year", ref,
+    assume: [["Laptops in use (work, college, home)", fmtBig(base)], ["Replacement cycle", life + " years"], ["First-time buyers a year", fmtBig(fresh)], ["Purchases that are second-hand", fmtPct(used, 0)]],
+    steps: [`Replacements ≈ ${fmtBig(base)} ÷ ${life} ≈ ${fmtBig(base / life)}.`, `+ ${fmtBig(fresh)} first-time buyers, − ${fmtPct(used, 0)} second-hand ≈ ${fmtBig(ref)} new laptops.`],
+    tip: "If pushed, build the installed base bottom-up: IT and services staff, college students, government and schools, home users.",
+  };
+};
+
+const tplStalls = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5, buy = pick(rng, [0.2, 0.25, 0.3]), spend = pick(rng, [40, 50, 60]), stall = pick(rng, [3000, 4000, 5000]);
+  const sales = pop * buy * spend, ref = sales / stall;
+  return {
+    q: `How many street-food stalls and carts are there in ${c.n}?`, unit: "stalls", ref,
+    assume: [["Population", fmtBig(pop)], ["People eating street food on a given day", fmtPct(buy, 0)], ["Spend per person", "₹" + spend], ["Sales per stall a day", "₹" + fmtIN(stall, 0)]],
+    steps: [`Street-food spend a day ≈ ${fmtBig(pop)} × ${fmtPct(buy, 0)} × ₹${spend} ≈ ₹${fmtBig(sales)}.`, `Stalls ≈ ₹${fmtBig(sales)} ÷ ₹${fmtIN(stall, 0)} ≈ ${fmtIN(Math.round(ref), 0)}.`],
+    tip: "Cross-check from the supply side: count stalls along one typical kilometre of road, then multiply by the city's road length.",
+  };
+};
+
+const tplBottled = (rng) => {
+  const urban = 5.5e8, rural = 9.3e8, u = pick(rng, [0.06, 0.08, 0.1]), r = pick(rng, [0.01, 0.02]), price = pick(rng, [18, 20]);
+  const bottles = urban * u + rural * r, ref = bottles * 365 * price;
+  return {
+    q: "What is the yearly market for one-litre bottles of packaged drinking water in India?", unit: "a year", money: true, ref,
+    assume: [["Urban population", fmtBig(urban)], ["Urban people buying a bottle on a given day", fmtPct(u, 0)], ["Rural population", fmtBig(rural)], ["Rural people buying one on a given day", fmtPct(r, 0)], ["Price of a one-litre bottle", "₹" + price]],
+    steps: [`Bottles a day ≈ ${fmtBig(urban * u)} urban + ${fmtBig(rural * r)} rural ≈ ${fmtBig(bottles)}.`, `A year ≈ ${fmtBig(bottles * 365)} bottles × ₹${price} ≈ ₹${fmtBig(ref)}.`],
+    tip: "Name what you left out: 20-litre jars for homes and offices are a big separate market, and trains and buses drive a lot of bottle sales.",
+  };
+};
+
+const MALLS = [{ n: "a large city mall", cars: 2500 }, { n: "a mid-sized mall", cars: 1200 }, { n: "a neighbourhood mall", cars: 500 }];
+const tplMall = (rng) => {
+  const m = pick(rng, MALLS), turns = pick(rng, [2.5, 3, 3.5]), people = pick(rng, [2, 2.3, 2.6]), carShare = pick(rng, [0.3, 0.4, 0.5]);
+  const byCar = m.cars * turns * people, ref = byCar / carShare;
+  return {
+    q: `About how many people visit ${m.n} in India on a weekend day?`, unit: "visitors a day", ref,
+    assume: [["Car parking spaces", fmtIN(m.cars, 0)], ["Times each space is used in a day", turns], ["People per car", people], ["Visitors who come by car", fmtPct(carShare, 0)]],
+    steps: [`Visitors by car ≈ ${fmtIN(m.cars, 0)} × ${turns} × ${people} ≈ ${fmtIN(Math.round(byCar), 0)}.`, `Only ${fmtPct(carShare, 0)} come by car, so all visitors ≈ ${fmtIN(Math.round(byCar), 0)} ÷ ${fmtPct(carShare, 0)} ≈ ${fmtIN(Math.round(ref), 0)}.`],
+    tip: "Supply side: start from something you can count (parking spaces, entrances, seats). Weekday footfall is often about half the weekend's.",
+  };
+};
+
+const tplDentists = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5, visits = pick(rng, [0.3, 0.4, 0.5]), perDay = pick(rng, [8, 10, 12]), util = pick(rng, [0.6, 0.7]);
+  const demand = pop * visits, cap = perDay * 290 * util, ref = demand / cap;
+  return {
+    q: `How many dentists does ${c.n} need?`, unit: "dentists", ref,
+    assume: [["Population", fmtBig(pop)], ["Dental visits per person a year", visits], ["Patients a dentist can see in a day", perDay], ["Working days a year", 290], ["How full their diaries are", fmtPct(util, 0)]],
+    steps: [`Visits a year ≈ ${fmtBig(pop)} × ${visits} ≈ ${fmtBig(demand)}.`, `One dentist handles ${perDay} × 290 × ${fmtPct(util, 0)} ≈ ${fmtIN(Math.round(cap), 0)} visits a year.`, `Dentists ≈ ${fmtBig(demand)} ÷ ${fmtIN(Math.round(cap), 0)} ≈ ${fmtIN(Math.round(ref), 0)}.`],
+    tip: "Need (what people should get) and demand (what they actually use) differ a lot in dental care. Say which you're sizing.",
+  };
+};
+
+const tplCardSpend = (rng) => {
+  const cards = pick(rng, [11, 12, 13]) * 1e7, active = pick(rng, [0.6, 0.7]), per = pick(rng, [6, 8, 10]), ticket = pick(rng, [3000, 3500, 4000]);
+  const txns = (cards * active * per) / 30, ref = txns * ticket;
+  return {
+    q: "How much is spent on credit cards in India on an average day?", unit: "a day", money: true, ref,
+    assume: [["Credit cards issued", fmtBig(cards)], ["Cards used in a given month", fmtPct(active, 0)], ["Transactions per active card a month", per], ["Average transaction", "₹" + fmtIN(ticket, 0)]],
+    steps: [`Transactions a day ≈ ${fmtBig(cards)} × ${fmtPct(active, 0)} × ${per} ÷ 30 ≈ ${fmtBig(txns)}.`, `Spend ≈ ${fmtBig(txns)} × ₹${fmtIN(ticket, 0)} ≈ ₹${fmtBig(ref)} a day.`],
+    tip: "Many people hold several cards, so cards aren't cardholders. Card spending in India runs at roughly ₹2 lakh crore a month.",
+  };
+};
+
+const tplBuses = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5, bus = pick(rng, [0.15, 0.2, 0.25]), seats = pick(rng, [35, 40, 50]), runs = pick(rng, [1.5, 2]);
+  const riders = pop * 0.2 * 0.92 * bus, ref = riders / seats / runs;
+  return {
+    q: `How many school buses and vans run in ${c.n}?`, unit: "buses and vans", ref,
+    assume: [["Population", fmtBig(pop)], ["School-age children", "20%"], ["Enrolled", "92%"], ["Pupils who take a school bus or van", fmtPct(bus, 0)], ["Seats per vehicle (buses and vans averaged)", seats], ["Runs per vehicle each morning", runs]],
+    steps: [`Riders ≈ ${fmtBig(pop)} × 20% × 92% × ${fmtPct(bus, 0)} ≈ ${fmtBig(riders)}.`, `Vehicles ≈ ${fmtBig(riders)} ÷ ${seats} seats ÷ ${runs} runs ≈ ${fmtIN(Math.round(ref), 0)}.`],
+    tip: "Staggered school timings let one vehicle make two runs; vans and autos carry a big share in Indian cities.",
+  };
+};
+
+const tplGyms = (rng) => {
+  const c = pick(rng, CITIES);
+  const pop = c.pop * 1e5, join = pick(rng, [0.03, 0.04, 0.05]), per = pick(rng, [500, 700, 900]);
+  const members = pop * 0.55 * join, ref = members / per;
+  return {
+    q: `How many gyms are there in ${c.n}?`, unit: "gyms", ref,
+    assume: [["Population", fmtBig(pop)], ["Aged 18–50", "55%"], ["Of them, paying gym members", fmtPct(join, 0)], ["Members per gym", per]],
+    steps: [`Members ≈ ${fmtBig(pop)} × 55% × ${fmtPct(join, 0)} ≈ ${fmtBig(members)}.`, `Gyms ≈ ${fmtBig(members)} ÷ ${per} ≈ ${fmtIN(Math.round(ref), 0)}.`],
+    tip: "Check capacity too: the 6–9 am and 6–9 pm peaks decide how many members one gym can really hold.",
+  };
+};
+
+const tplHomePower = (rng) => {
+  const c = pick(rng, CITIES);
+  const hh = (c.pop * 1e5) / c.hh, kwh = pick(rng, [120, 150, 180, 220]), peak = pick(rng, [1.3, 1.5]);
+  const daily = (hh * kwh) / 30, ref = daily * peak;
+  return {
+    q: `How many units (kWh) of electricity do homes in ${c.n} use on a summer day?`, unit: "kWh a day", ref,
+    assume: [["Households", fmtBig(hh)], ["Average home bill", kwh + " units a month"], ["Summer bump (fans, coolers, ACs)", trimNum(peak, 1) + "×"]],
+    steps: [`An average day ≈ ${fmtBig(hh)} × ${kwh} ÷ 30 ≈ ${fmtBig(daily)} units.`, `Summer ≈ × ${trimNum(peak, 1)} ≈ ${fmtBig(ref)} units a day, or ${fmtIN(Math.round(ref / 1000), 0)} MWh.`],
+    tip: `Spread over 24 hours that's an average load of about ${fmtIN(Math.round(ref / 24 / 1000), 0)} MW; the evening peak is much higher.`,
+  };
+};
+
+const tplToll = (rng) => {
+  const cars = pick(rng, [15, 20, 30]) * 1000, trucks = Math.round(cars * pick(rng, [0.3, 0.4])), buses = Math.round(cars * 0.05);
+  const tc = pick(rng, [100, 120, 150]), tt = Math.round(tc * pick(rng, [3, 3.5])), tb = tc * 3;
+  const ref = cars * tc + trucks * tt + buses * tb;
+  return {
+    q: "How much does a busy national-highway toll plaza collect in a day?", unit: "a day", money: true, ref,
+    assume: [["Cars and jeeps a day (both directions)", fmtIN(cars, 0)], ["Trucks", fmtIN(trucks, 0)], ["Buses", fmtIN(buses, 0)], ["Car toll", "₹" + tc], ["Truck toll", "₹" + tt], ["Bus toll", "₹" + tb]],
+    steps: [`Cars ≈ ${fmtIN(cars, 0)} × ₹${tc} = ₹${fmtBig(cars * tc)}.`, `Trucks ≈ ${fmtIN(trucks, 0)} × ₹${tt} = ₹${fmtBig(trucks * tt)}; buses ≈ ${fmtIN(buses, 0)} × ₹${tb} = ₹${fmtBig(buses * tb)}.`, `Total ≈ ₹${fmtBig(ref)} a day.`],
+    tip: "Trucks are fewer but pay several times the car toll, so they often bring in the most. Return-trip discounts and monthly passes lower the average.",
+  };
+};
+
 export const GUESS = {
   cars: tplCars, chai: tplChai, pumps: tplPumps, chargers: tplChargers, flights: tplFlights, outlet: tplOutlet,
   lpg: tplLpg, diapers: tplDiapers, helmets: tplHelmets, phones: tplPhones, gpus: tplGpus, power: tplPower,
   rides: tplRides, riders: tplRiders, apibill: tplApiBill,
+  weddings: tplWeddingsCity, atms: tplAtms, beds: tplBeds, teachers: tplTeachers, salons: tplSalons, food: tplFood,
+  oil: tplOil, bats: tplBats, acs: tplAcs, water: tplWater, laptops: tplLaptops, stalls: tplStalls, bottled: tplBottled,
+  mall: tplMall, dentists: tplDentists, cardspend: tplCardSpend, buses: tplBuses, gyms: tplGyms, homepower: tplHomePower,
+  toll: tplToll,
 };
+
+/** The order daily sets walk through the puzzle types: fixed, so consecutive sets never repeat a type. */
+export const GUESS_ORDER = shuffle(Object.keys(GUESS), rngFrom("puzzle-order-v1"));
 
 export function guessItem(rng, key) {
   const k = key && GUESS[key] ? key : pick(rng, Object.keys(GUESS));

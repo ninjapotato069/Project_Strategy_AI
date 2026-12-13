@@ -56,8 +56,12 @@ INBOX = "inbox.md"
 YOUR_WORDS = "Your words"
 CASE_KEYS = {"type", "firm", "lvl", "time", "prompt", "clarify", "structure", "data",
              "analysis", "reco", "tests", "traps", "fingertips"}
-GUESS_KEYS = {"lvl", "type", "answer", "ans", "approach", "check", "tips"}
-Q_KEYS = {"cat", "lvl", "q", "ok", "no", "exp"}
+GUESS_KEYS = {"lvl", "type", "answer", "ans", "approach", "check", "tips", "added"}
+Q_KEYS = {"cat", "lvl", "q", "ok", "no", "exp", "added"}
+# written by scripts/fresh.py each day (only when ANTHROPIC_API_KEY is set); same formats, plus 'added: YYYY-MM-DD'
+FRESH_QUESTIONS = "fresh_questions.md"
+FRESH_PUZZLES = "fresh_puzzles.md"
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 GUIDE_KEYS = {"for", "blurb", "time", "lvl", "play", "rel", "goal", "do", "say", "avoid", "why", "kind"}
 PRACTICE_KEYS = {"lvl", "time", "do", "tip", "why", "guide", "rel", "kind"}
 AREAS = {"conversation": "Conversation", "listening": "Listening", "speaking": "Speaking",
@@ -311,10 +315,24 @@ def build_cases() -> list[dict]:
     return out
 
 
+def content_files(*names: str) -> list[pathlib.Path]:
+    """The first file must exist; the rest (written by the refresh) are optional."""
+    return [CONTENT / names[0]] + [CONTENT / n for n in names[1:] if (CONTENT / n).exists()]
+
+
+def added_of(f: dict, where: str) -> str | None:
+    if not f.get("added"):
+        return None
+    if not DATE_RE.match(f["added"].strip()):
+        errors.append(f"{where}: added must be a date like 2026-12-13")
+        return None
+    return f["added"].strip()
+
+
 def build_guesses() -> list[dict]:
     out = []
-    path = CONTENT / "guesstimates.md"
-    for e in parse_file(path, GUESS_KEYS):
+    seen: set[str] = set()
+    for path, e in ((p, e) for p in content_files("guesstimates.md", FRESH_PUZZLES) for e in parse_file(p, GUESS_KEYS)):
         f = e["fields"]
         where = f"{path.name}:{e['line']} '{e['title']}'"
         for req in ("answer", "approach"):
@@ -322,9 +340,14 @@ def build_guesses() -> list[dict]:
                 errors.append(f"{where}: missing {req}")
         g = {"id": "g:" + slug(e["title"]), "title": e["title"], "cat": e["cat"],
              "lvl": lvl_of(f, where)}
+        if g["id"] in seen:
+            errors.append(f"{where}: a guesstimate with this title already exists")
+        seen.add(g["id"])
         for k in ("type", "answer", "approach", "check", "tips"):
             if f.get(k):
                 g[k] = f[k]
+        if added_of(f, where):
+            g["added"] = f["added"].strip()
         if f.get("ans"):
             num = parse_num(f["ans"])
             if num is None:
@@ -339,8 +362,8 @@ def build_guesses() -> list[dict]:
 
 def build_questions(track_ids: set[str]) -> list[dict]:
     out = []
-    path = CONTENT / "questions.md"
-    for e in parse_file(path, Q_KEYS):
+    seen: set[str] = set()
+    for path, e in ((p, e) for p in content_files("questions.md", FRESH_QUESTIONS) for e in parse_file(p, Q_KEYS)):
         f = e["fields"]
         track = e["cat"].strip().lower()
         where = f"{path.name}:{e['line']}"
@@ -350,8 +373,15 @@ def build_questions(track_ids: set[str]) -> list[dict]:
             errors.append(f"{where}: question needs q, ok and at least two no")
             continue
         qid = "q:" + track + ":" + hashlib.sha1(f["q"].encode()).hexdigest()[:8]
-        out.append({"id": qid, "track": track, "cat": f.get("cat", ""), "lvl": lvl_of(f, where),
-                    "q": f["q"], "ok": f["ok"], "no": f["no"], "exp": f.get("exp", "")})
+        if qid in seen:
+            errors.append(f"{where}: duplicate question")
+            continue
+        seen.add(qid)
+        q = {"id": qid, "track": track, "cat": f.get("cat", ""), "lvl": lvl_of(f, where),
+             "q": f["q"], "ok": f["ok"], "no": f["no"], "exp": f.get("exp", "")}
+        if added_of(f, where):
+            q["added"] = f["added"].strip()
+        out.append(q)
     return out
 
 

@@ -1,7 +1,7 @@
 // Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MATH, PMGEN, DATAGEN, drillItem, drillTopics, guessItem, GUESS, scoreGuess, sigmaLevel } from "../js/gen.js";
+import { MATH, PMGEN, DATAGEN, drillItem, drillTopics, guessItem, GUESS, GUESS_ORDER, scoreGuess, sigmaLevel } from "../js/gen.js";
 import { rngFrom, parseNum, fmtBig, fmtIN, fmtIntl } from "../js/core.js";
 
 const BAD = /NaN|undefined|Infinity|null|\[object|\d\.\d{4,}/;
@@ -88,6 +88,16 @@ test("guesstimate templates produce finite, positive answers with steps", () => 
       assert.ok(g.unit && g.tip, `${key}: unit and tip`);
     }
   }
+});
+
+test("daily sets have months of different puzzles to walk through", () => {
+  assert.ok(Object.keys(GUESS).length >= 35);
+  assert.deepEqual([...GUESS_ORDER].sort(), Object.keys(GUESS).sort(), "every type once in the rotation");
+  const texts = new Set();
+  for (const key of GUESS_ORDER) for (let i = 0; i < 40; i++) texts.add(guessItem(rngFrom(`${key}-${i}`), key).q);
+  assert.ok(texts.size >= 300, `${texts.size} distinct puzzles`);
+  const a = guessItem(rngFrom("same"), "water"), b = guessItem(rngFrom("same"), "water");
+  assert.deepEqual(a, b, "the same seed gives the same puzzle");
 });
 
 test("guess scoring bands", () => {

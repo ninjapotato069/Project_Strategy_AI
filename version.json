@@ -1,10 +1,10 @@
 {
-  "version": "1.4.0",
-  "released": "2026-12-09",
+  "version": "1.5.0",
+  "released": "2026-12-13",
   "notes": [
-    "Mental strength: a 30-day programme, a breathing pacer, Kim's game, thought records and 60 techniques",
-    "Thoughts: write down what's on your mind; it's sealed on your phone, and the next refresh sends back insights",
-    "Consulting > Numbers: 92 fingertip figures for guesstimates, with a Numbers sprint"
+    "Daily sets: 10 new questions and a guesstimate puzzle a day; the next set unlocks once you finish the last one",
+    "20 new puzzle types, from ATMs and hospital beds to toll plazas and biryani orders",
+    "With an ANTHROPIC_API_KEY secret, the refresh writes new questions and a puzzle every day"
   ],
   "android": {
     "versionCode": 1,

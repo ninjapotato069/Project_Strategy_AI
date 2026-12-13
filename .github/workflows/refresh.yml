@@ -53,6 +53,13 @@ jobs:
       - name: Build the content library
         run: python3 scripts/build_content.py
 
+      # A few new questions and a guesstimate puzzle a day for the daily sets (only when ANTHROPIC_API_KEY is set)
+      - name: Write today's new questions
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          FRESH_MODEL: ${{ vars.FRESH_MODEL }}
+        run: python3 scripts/fresh.py
+
       - name: Turn dropped words into cards
         env:
           GITHUB_TOKEN: ${{ github.token }}

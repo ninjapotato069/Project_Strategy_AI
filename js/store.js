@@ -28,6 +28,8 @@ function fresh() {
     mind: { done: {}, notes: {}, breaths: 0, bx: {}, kims: { best: {}, n: 0, x: {} }, recs: [], rx: {}, days: {} },
     // thoughts sent for insights: kept on this device; the repository only ever sees them sealed
     thoughts: { list: [], x: {}, gone: [] },
+    // daily sets: a new set each day, but only once the one before is finished
+    sets: { n: 0, at: null, items: [], puzzle: null, ans: [], score: 0, guess: null, done: null, seenQ: [], seenN: [], seenG: [], hist: {} },
     settings: { goal: 60, theme: "auto", newPerDay: 15 },
   };
 }
@@ -378,6 +380,75 @@ export function recordDaily(score) {
   return true;
 }
 
+// ---------- daily sets ----------
+const SET_XP = 50;
+const answeredAt = (D, i) => Number.isInteger(D.ans[i]);
+
+/** Where the current set stands. carried: issued on an earlier day and not finished; waiting: finished, next set tomorrow. */
+export function setState(day = dayKey()) {
+  const D = S.sets;
+  const answered = D.items.filter((_, i) => answeredAt(D, i)).length;
+  return {
+    n: D.n, at: D.at, total: D.items.length, answered, score: D.score, guess: D.guess, done: D.done, puzzle: !!D.puzzle,
+    carried: !!D.at && D.at < day && !D.done, waiting: !!D.done && D.at >= day,
+  };
+}
+
+/**
+ * The current set, issuing the next one first when it's due: there's no set yet, or the last one is finished
+ * and was issued on an earlier day. So at most one new set a day, and never past an unfinished one.
+ * build(n) returns { items, puzzle, seen: { q: [], n: [], g: [] } } for set n.
+ */
+export function ensureSet(build, day = dayKey()) {
+  const D = S.sets;
+  if (D.n === 0 || !D.items.length || (D.done && D.at < day)) {
+    const made = build(D.n + 1);
+    if (made?.items?.length) {
+      Object.assign(D, { n: D.n + 1, at: day, items: made.items, puzzle: made.puzzle || null, ans: [], score: 0, guess: null, done: null });
+      const seen = (key, ids) => { D[key] = [...D[key].filter((x) => !ids.includes(x)), ...ids].slice(-800); };
+      seen("seenQ", made.seen?.q || []);
+      seen("seenN", made.seen?.n || []);
+      seen("seenG", made.seen?.g || []);
+      save();
+      emit({ type: "set", issued: D.n });
+    }
+  }
+  return setState(day);
+}
+
+/** Record the answer to question i of the current set. Only the first answer counts. */
+export function answerSet(i, picked, ok, day = dayKey()) {
+  const D = S.sets;
+  if (i < 0 || i >= D.items.length || answeredAt(D, i)) return false;
+  D.ans[i] = picked;
+  if (ok) D.score++;
+  if (!finishSet(day)) save();
+  return true;
+}
+
+/** Record the set's puzzle: { ratio, you } for an estimate, or { skip: true } for revealing the answer. */
+export function puzzleSet(result, day = dayKey()) {
+  const D = S.sets;
+  if (!D.puzzle || D.guess) return false;
+  D.guess = result;
+  if (!finishSet(day)) save();
+  return true;
+}
+
+function finishSet(day) {
+  const D = S.sets;
+  if (D.done || !D.items.length || !D.items.every((_, i) => answeredAt(D, i)) || (D.puzzle && !D.guess)) return false;
+  D.done = day;
+  D.hist[D.n] = { day, score: D.score, of: D.items.length, ratio: D.guess?.ratio ?? null };
+  const keys = Object.keys(D.hist).map(Number).sort((a, b) => a - b);
+  for (const k of keys.slice(0, Math.max(0, keys.length - 400))) delete D.hist[k];
+  if (!S.daily[day]) S.daily[day] = { score: D.score, t: Date.now(), set: D.n };
+  award(SET_XP, "set");
+  emit({ type: "set", done: D.n });
+  return true;
+}
+const setsDone = (s) => Object.keys(s.sets?.hist || {}).length;
+
 export function recordDrop(id) {
   if (S.drops[id]) return false;
   S.drops[id] = Date.now();
@@ -646,7 +717,8 @@ export const BADGES = [
   { id: "streak3", name: "Warming up", desc: "Reach a 3-day streak", test: (s) => s.streak.best >= 3 },
   { id: "streak7", name: "Full week", desc: "Reach a 7-day streak", test: (s) => s.streak.best >= 7 },
   { id: "streak30", name: "Habit formed", desc: "Reach a 30-day streak", test: (s) => s.streak.best >= 30 },
-  { id: "daily5", name: "Daily regular", desc: "Finish 5 daily challenges", test: (s) => Object.keys(s.daily).length >= 5 },
+  { id: "daily5", name: "Daily regular", desc: "Finish 5 daily sets", test: (s) => Math.max(Object.keys(s.daily).length, setsDone(s)) >= 5 },
+  { id: "sets30", name: "Habit formed", desc: "Finish 30 daily sets", test: (s) => setsDone(s) >= 30 },
   { id: "drops10", name: "Drop collector", desc: "Collect 10 drops", test: (s) => Object.keys(s.drops).length >= 10 },
   { id: "case1", name: "First case", desc: "Complete a case", test: (s) => Object.keys(s.cases).length >= 1 },
   { id: "case10", name: "Case cracker", desc: "Complete 10 different cases", test: (s) => Object.keys(s.cases).length >= 10 },

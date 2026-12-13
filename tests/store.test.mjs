@@ -223,3 +223,58 @@ test("a 1.3 save gains mental-strength and thoughts defaults, and their rules ho
   assert.equal(back.mind.breaths, 10);
   assert.deepEqual(back.thoughts.gone, ["t1"]);
 });
+
+test("daily sets: a new set each day, but only once the previous set is finished", async () => {
+  shim({ [KEY]: saved({ xp: 100 }) });
+  const St = await loadStore();
+  const s = St.state();
+  St.checkBadges();
+  assert.deepEqual(s.sets.hist, {});
+  let built = 0;
+  const build = (n) => {
+    built++;
+    return { items: Array.from({ length: 3 }, (_, i) => ({ q: `set ${n} q${i}`, opts: ["a", "b"], ans: 0 })), puzzle: { id: `g${n}` },
+      seen: { q: [`q${n}a`, `q${n}b`], n: [`n${n}`], g: [`g${n}`] } };
+  };
+  // day 1: the first set is issued and stays until it's finished
+  let st = St.ensureSet(build, "2026-12-01");
+  assert.equal(st.n, 1);
+  assert.equal(St.ensureSet(build, "2026-12-01").n, 1);
+  assert.equal(built, 1, "not rebuilt on every visit");
+  assert.equal(St.answerSet(0, 0, true, "2026-12-01"), true);
+  assert.equal(St.answerSet(0, 1, false, "2026-12-01"), false, "first answer only");
+  // day 2: unfinished, so it carries over instead of a new set
+  st = St.ensureSet(build, "2026-12-02");
+  assert.equal(st.n, 1);
+  assert.equal(st.carried, true);
+  assert.equal(st.answered, 1);
+  St.answerSet(1, 0, true, "2026-12-02");
+  St.answerSet(2, 1, false, "2026-12-02");
+  assert.equal(St.setState("2026-12-02").done, null, "the puzzle is still to do");
+  const xp = s.xp;
+  assert.equal(St.puzzleSet({ ratio: 1.5, you: 10 }, "2026-12-02"), true);
+  assert.equal(s.sets.done, "2026-12-02");
+  assert.equal(s.xp, xp + 50, "set bonus");
+  assert.deepEqual(s.sets.hist[1], { day: "2026-12-02", score: 2, of: 3, ratio: 1.5 });
+  // finishing a carried-over set unlocks the next one straight away (it's a new day's set)
+  st = St.ensureSet(build, "2026-12-02");
+  assert.equal(st.n, 2);
+  assert.equal(st.at, "2026-12-02");
+  // finished on the day it was issued: the next one waits for tomorrow
+  for (let i = 0; i < 3; i++) St.answerSet(i, 0, true, "2026-12-02");
+  St.puzzleSet({ skip: true }, "2026-12-02");
+  st = St.ensureSet(build, "2026-12-02");
+  assert.equal(st.n, 2);
+  assert.equal(st.waiting, true);
+  assert.equal(St.ensureSet(build, "2026-12-03").n, 3, "tomorrow brings set 3");
+  // skipped days don't pile up: a week away still means one set waiting
+  assert.equal(St.ensureSet(build, "2026-12-10").n, 3);
+  assert.equal(St.ensureSet(build, "2026-12-10").carried, true);
+  assert.deepEqual(s.sets.seenQ, ["q1a", "q1b", "q2a", "q2b", "q3a", "q3b"]);
+  assert.deepEqual(s.sets.seenG, ["g1", "g2", "g3"]);
+  assert.equal(s.daily["2026-12-02"].set, 1, "the day's first finished set counts toward the streak badges");
+  St.flush();
+  const back = JSON.parse(globalThis.localStorage.getItem(KEY));
+  assert.equal(back.sets.n, 3);
+  assert.equal(back.sets.items[0].q, "set 3 q0");
+});
