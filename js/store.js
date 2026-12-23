@@ -732,7 +732,7 @@ export const BADGES = [
   { id: "scrum", name: "Scrum master", desc: "Master 80% of Agile & Scrum", test: (s, l) => catShare(s, l, "pm", ["Agile & Scrum"]) >= 0.8 },
   { id: "numbers", name: "Fingertip facts", desc: "Master every fingertip number", test: (s, l) => catShare(s, l, "consult", ["Fingertip Numbers"]) >= 1 },
   { id: "level5", name: "Consultant", desc: "Reach level 5", test: (s) => levelInfo(s.xp).level >= 5 },
-  { id: "polymath", name: "Polymath", desc: "Master half of every track", test: (s, l) => ["ai", "consult", "pm", "data", "soft", "mind"].every((t) => trackShare(s, l, t) >= 0.5) },
+  { id: "polymath", name: "Polymath", desc: "Master half of every track", test: (s, l) => ["ai", "consult", "pm", "data", "soft", "mind", "saas"].every((t) => trackShare(s, l, t) >= 0.5) },
   { id: "sql", name: "Query whisperer", desc: "Master 80% of SQL & Databases", test: (s, l) => catShare(s, l, "data", ["SQL & Databases"]) >= 0.8 },
   { id: "interview", name: "Interview ready", desc: "Master half of the interview questions", test: (s, l) => interviewShare(s, l) >= 0.5 },
   { id: "words10", name: "Word collector", desc: "Drop 10 words for new cards", test: (s) => (s.inbox || []).length >= 10 },
@@ -747,6 +747,8 @@ export const BADGES = [
   { id: "kims3", name: "Eagle eye", desc: "Get full marks in Kim's game at level 3", test: (s) => (s.mind?.kims?.best?.[3] || 0) >= 16 },
   { id: "insight1", name: "Thinking partner", desc: "Get an insight on one of your thoughts", test: (s) => (s.thoughts?.list || []).some((t) => t.ins) },
   { id: "numbers9", name: "Know your numbers", desc: "Score 9 or more in a Numbers sprint", test: (s) => (s.drills?.best?.numbers?.score || 0) >= 9 },
+  { id: "saas50", name: "SaaS fluent", desc: "Master half of the B2B SaaS track", test: (s, l) => trackShare(s, l, "saas") >= 0.5 },
+  { id: "saas9", name: "Board-ready", desc: "Score 9 or more in a SaaS metrics sprint", test: (s) => (s.drills?.best?.saas?.score || 0) >= 9 },
   { id: "speak10", name: "On the record", desc: "Answer 10 interview questions out loud in Speak mode", test: (s) => (s.speak?.att || []).length >= 10 },
   { id: "speak5", name: "Story-ready", desc: "Nail 5 different behavioural questions in Speak mode", test: (s, l) => speakNailed(s, l) >= 5 },
 ];

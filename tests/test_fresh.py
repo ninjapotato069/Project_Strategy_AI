@@ -68,10 +68,10 @@ class FreshTest(unittest.TestCase):
         return {"questions": qs, "puzzle": PUZZLE}
 
     def test_tracks_take_turns(self):
-        days = [fresh.tracks_for(f"2026-12-{d:02d}") for d in (13, 14, 15)]
+        days = [fresh.tracks_for(f"2026-12-{d:02d}") for d in range(13, 20)]
         self.assertTrue(all(len(set(d)) == 4 for d in days))
         counts = {t: sum(d.count(t) for d in days) for t in fresh.ROTATION}
-        self.assertEqual(set(counts.values()), {2}, "over three days every track gets two questions")
+        self.assertEqual(set(counts.values()), {4}, "over a week every track gets four questions")
 
     def test_without_a_key_nothing_happens(self):
         net = FakeClaude(self.answer())

@@ -1,6 +1,6 @@
 # Project Strategy AI
 
-A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, **PM, Lean and Six Sigma**, and **data and business analysis** interviews, plus **Speak mode** for answering Big 4 interview questions out loud, a **soft skills** coach, **mental strength** training and a private **thinking partner** for what's on your mind. It installs on your phone's home screen, works offline, and refreshes four times a day.
+A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, **B2B SaaS**, **PM, Lean and Six Sigma**, and **data and business analysis** interviews, plus **Speak mode** for answering Big 4 interview questions out loud, a **soft skills** coach, **mental strength** training and a private **thinking partner** for what's on your mind. It installs on your phone's home screen, works offline, and refreshes four times a day.
 
 **Open the app:** https://ninjapotato069.github.io/Project_Strategy_AI/
 **Android app:** [ProjectStrategyAI.apk](https://ninjapotato069.github.io/Project_Strategy_AI/apk/ProjectStrategyAI.apk) (also on the **Me** tab)
@@ -16,18 +16,20 @@ A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, *
 | Track | Content |
 |---|---|
 | AI & Agentic | 211 concepts in 13 categories: LLM core, training and alignment, inference, prompting and context, RAG, agents and agentic patterns, MCP and A2A, evals and security, governance (EU AI Act, DPDP Act), AI economics, AI strategy, and 2025–26 buzzwords |
-| Consulting | 14 full cases with worked numbers, 13 classic guesstimates, 92 dated and sourced fingertip numbers (India's people, economy, money, consumers, transport, energy and food; the world; units and rules of thumb), and 118 toolkit cards: case playbook, firm formats (McKinsey Solve, BCG Casey, Big 4), frameworks, finance and case maths, operations and supply chain, energy |
+| Consulting | 14 full cases with worked numbers, 13 classic guesstimates, 106 dated and sourced fingertip numbers (India's people, economy, money, consumers, transport, energy and food; the world; B2B SaaS benchmarks; units and rules of thumb), and 118 toolkit cards: case playbook, firm formats (McKinsey Solve, BCG Casey, Big 4), frameworks, finance and case maths, operations and supply chain, energy |
 | PM, Lean & Six Sigma | 191 cards: Lean, DMAIC and tools, Six Sigma statistics, PMP (EVM, CPM, risk, contracts), Scrum, Kanban, SAFe and DevOps, Jira and JQL, programme, portfolio and change management |
 | Data & Business Analysis | 158 concepts in 12 categories: SQL, data modelling and warehousing, BI (Power BI, DAX, Tableau), Python, data platforms, statistics and A/B testing, metrics and KPIs, insurance and financial services, BA practice (BRDs, user stories, UAT), CX and MarTech platforms, governance and quality, GenAI for analytics. Plus 48 interview questions in 7 categories, each with what it tests, a model answer, a likely follow-up, and a prompt for your own example (your notes stay on your device) |
 | Soft Skills | 107 tips in 9 categories: conversation, beating the freeze, listening, speaking and storytelling, workplace communication, feedback and hard conversations, influence and networking, emotional intelligence, presence. Research claims name their study |
 | Mental Strength | 60 techniques in 7 categories: pressure control, thought control, military mindset, the Stoic toolkit, field awareness, pressure-proofing (spotting manipulation and holding your ground), and learning like an expert. Each names the study or source behind it |
+| B2B SaaS | 116 cards in 12 categories: SaaS fundamentals, revenue and growth (ARR, bridges, bookings vs billings), retention and churn (NRR, GRR), unit economics (CAC payback, LTV:CAC, AI gross margin), efficiency (Rule of 40, magic number, burn multiple), go-to-market (PLG, sales-led, MEDDICC, pipeline), pricing for the AI era (usage, credits, hybrid), customer success, product and platform, security and compliance (SOC 2, ISO 27001, DPDP), finance and valuation, and SaaS in India. Plus 13 interview questions with model answers and 14 sourced benchmarks |
 
-Plus 143 scenario questions, a daily set (below), and practice that never runs out:
+Plus 176 scenario questions, a daily set (below), and practice that never runs out:
 
 - **Case maths sprints:** 13 generators (percentages, CAGR, breakeven, payback, perpetuity, elasticity, unit conversions)
 - **PM and Six Sigma formula sprints:** 16 generators (EVM, PERT, critical path, takt, Little's Law, OEE, DPMO, Cpk, RTY, FMEA, EMV, velocity)
 - **Analytics maths sprints:** 14 generators (funnels, A/B significance, sample size, confidence intervals, z-scores, NPS, DAU/MAU, CLV, persistency, APE)
-- **Improvised guesstimates:** 35 templates (cities, markets, operations, public services, AI infrastructure) with randomised assumptions and a worked driver tree: over 300 different puzzles
+- **SaaS metrics sprints:** 20 generators (ARR from MRR, ARR bridges, NRR and GRR, compounding churn, CAC, CAC payback, LTV:CAC, magic number, burn multiple, Rule of 40, seat and usage pricing, deferred revenue, pipeline coverage, sales velocity, equity value from a multiple)
+- **Improvised guesstimates:** 37 templates (cities, markets, operations, public services, AI infrastructure, SaaS markets and sales hiring) with randomised assumptions and a worked driver tree: over 300 different puzzles
 - **Numbers sprints:** 10 questions at a time from the fingertip numbers, with plausible wrong answers and the source in the explanation
 - **Speak for 60 seconds:** 40 impromptu topics with a timer, for answering on the spot without freezing
 
@@ -35,14 +37,25 @@ Plus 143 scenario questions, a daily set (below), and practice that never runs o
 
 **Today → Daily set.** Each set is 10 questions you haven't had yet and one guesstimate puzzle:
 
-- four scenario questions from four different tracks (all six take turns, soft skills and mental strength included);
+- four scenario questions from four different tracks (all seven take turns, soft skills, mental strength and B2B SaaS included);
 - three cards you haven't learnt yet, from three more tracks;
-- a case-maths problem, a PM or analytics problem, and a fingertip number;
-- a puzzle: a classic guesstimate every third set, otherwise the next type in a fixed rotation of 35, so no two days in a row repeat a type.
+- a case-maths problem, a PM, analytics or SaaS metrics problem, and a fingertip number;
+- a puzzle: a classic guesstimate every third set, otherwise the next type in a fixed rotation of 37, so no two days in a row repeat a type.
 
 **A new set unlocks each day, but only once the previous set is finished.** An unfinished set carries over to the next day (it never piles up), and finishing a carried-over set unlocks today's set straight away. So you get at most one new set a day. Your place is saved: leave mid-set and you pick up at the next unanswered question. A finished set earns 50 XP.
 
 **New questions every day (optional):** with the `ANTHROPIC_API_KEY` secret set, each day's refresh also writes four new scenario questions (the tracks take turns) and one new guesstimate puzzle, checked before they're saved to `content/fresh_questions.md` and `content/fresh_puzzles.md`. They go first in your next set; the puzzles also appear under **Consulting → Guesstimates → Daily puzzles**. It uses Claude Sonnet by default (set a repository variable `FRESH_MODEL` to change it). Without the key, sets draw on the built-in questions, cards and puzzle generator, which last for months before anything repeats.
+
+## B2B SaaS
+
+**Consulting → B2B SaaS** (the switch at the top of the Consulting tab).
+
+- **Learn:** 116 cards on how subscription software companies grow, sell, price, keep customers and get valued, with formulas and worked examples. Benchmarks name their source and year.
+- **Interview:** 13 questions SaaS interviewers ask (diagnose a fall in NRR, explain ARR to finance, price an AI feature, choose a go-to-market motion), each with what it tests, a model answer and follow-ups.
+- **Quiz** and **Metrics drill:** scenario questions and generated SaaS maths with worked steps.
+- **Benchmarks:** growth, retention, CAC payback, sales and marketing spend, free-to-paid conversion, margins, valuation multiples and Indian SaaS ARR, with a quick quiz. Checked December 2026.
+
+SaaS cards, questions and puzzles also feed the daily sets and drops. Cards live in `content/saas.md`.
 
 ## Speak mode
 
@@ -95,7 +108,7 @@ A GitHub Action runs at about 06:40, 12:40, 18:40 and 22:40 IST. It:
 1. Rebuilds the library from `content/*.md`, after writing the day's new questions (with `ANTHROPIC_API_KEY`), turning any words you dropped into cards, and writing insights on any thoughts you sent.
 2. Pulls AI headlines from Hacker News, Hugging Face daily papers, and lab and media feeds.
 3. Matches headlines against the glossary to build the **buzz radar**: concepts in the news, models, companies, and new terms to look up.
-4. Publishes a new **drop**: 10 cards (trending concepts plus a rotation across all six tracks), led by up to 4 of your new words, plus one case and one guesstimate.
+4. Publishes a new **drop**: 11 cards (trending concepts plus a rotation across all seven tracks), led by up to 4 of your new words, plus one case and one guesstimate.
 5. Commits `data/` and deploys to GitHub Pages.
 
 **One-time setup:** in the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**. Deploys start with the next run.
@@ -127,7 +140,7 @@ Download the APK on your phone, open it from your downloads, and allow installs 
 
 ## Gamification
 
-XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), daily sets, four drops a day, a conversation ladder, a 30-day mental strength programme, and 36 badges.
+XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), daily sets, four drops a day, a conversation ladder, a 30-day mental strength programme, and 40 badges.
 
 ## Add or edit content
 

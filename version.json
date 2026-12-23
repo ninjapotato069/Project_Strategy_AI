@@ -1,10 +1,10 @@
 {
-  "version": "1.6.1",
-  "released": "2026-12-14",
+  "version": "1.7.0",
+  "released": "2026-12-24",
   "notes": [
-    "Your stories unlock with a code: no GitHub token needed",
-    "Firm-specific answers now name a recent report from each Big 4 firm",
-    "Speak mode: 57 Big 4 interview questions to answer out loud, with a delivery check and one-tap scoring by Claude"
+    "New B2B SaaS track under Consulting: 116 cards on metrics, go-to-market, pricing, customer success and SaaS in India",
+    "13 SaaS interview questions with model answers, 33 scenario questions and a SaaS metrics sprint",
+    "Benchmarks to quote, with sources: growth, NRR, CAC payback, margins and multiples, plus two SaaS puzzles"
   ],
   "android": {
     "versionCode": 1,

@@ -12,11 +12,12 @@ import * as Sp from "./speak.js";
 const REPO = "https://github.com/ninjapotato069/Project_Strategy_AI";
 const $view = document.getElementById("view");
 const REPO_SLUG = "ninjapotato069/Project_Strategy_AI";
-const TRACKS = ["ai", "consult", "pm", "data", "soft", "mind"];
-const PEN = { ai: "pen-ai", consult: "pen-consult", pm: "pen-pm", data: "pen-data", soft: "pen-soft", mind: "pen-mind" };
-const TRACK_HOME = { ai: "#/ai", consult: "#/consult/toolkit", pm: "#/pm", data: "#/data", soft: "#/soft/learn", mind: "#/mind/learn" };
-const TRACK_SHORT = { ai: "AI", consult: "Consulting", pm: "PM", data: "Data & BA", soft: "Soft skills", mind: "Mental strength" };
-const navTab = (track) => (track === "mind" ? "soft" : track); // Mental strength lives under the Soft skills tab
+const TRACKS = ["ai", "consult", "pm", "data", "soft", "mind", "saas"];
+const PEN = { ai: "pen-ai", consult: "pen-consult", pm: "pen-pm", data: "pen-data", soft: "pen-soft", mind: "pen-mind", saas: "pen-saas" };
+const TRACK_HOME = { ai: "#/ai", consult: "#/consult/toolkit", pm: "#/pm", data: "#/data", soft: "#/soft/learn", mind: "#/mind/learn", saas: "#/saas" };
+const TRACK_SHORT = { ai: "AI", consult: "Consulting", pm: "PM", data: "Data & BA", soft: "Soft skills", mind: "Mental strength", saas: "B2B SaaS" };
+// Mental strength lives under the Soft skills tab, B2B SaaS under Consulting
+const navTab = (track) => (track === "mind" ? "soft" : track === "saas" ? "consult" : track);
 const SLOT_LABELS = ["Morning drop", "Midday drop", "Evening drop", "Night drop"];
 
 let LIB = null;
@@ -27,22 +28,23 @@ const QA_CATS = new Set(); // "track|category" for interview-question categories
 const NAMES = new Map(); // normalised card name or alias -> card id, to spot words that are already cards
 const CARDS = new Map();
 const PRACTICE = new Map(); // practice id -> daily practice item
-const BY_TRACK = { ai: [], consult: [], pm: [], data: [], soft: [], mind: [] };
+const BY_TRACK = { ai: [], consult: [], pm: [], data: [], soft: [], mind: [], saas: [] };
 const BY_CAT = new Map();
-const NEW_ORDER = { ai: [], consult: [], pm: [], data: [], soft: [], mind: [] };
+const NEW_ORDER = { ai: [], consult: [], pm: [], data: [], soft: [], mind: [], saas: [] };
 let SESSION = null;
 let LAST_MISTAKES = [];
 let TICK = null;
 const UI = {
-  cat: { ai: "All", consult: "All", pm: "All", data: "All", soft: "All", mind: "All" },
-  q: { ai: "", consult: "", pm: "", data: "", soft: "", mind: "", numbers: "" },
-  topic: { math: "", pm: "", data: "", numbers: "" }, speak: -1,
+  cat: { ai: "All", consult: "All", pm: "All", data: "All", soft: "All", mind: "All", saas: "All" },
+  q: { ai: "", consult: "", pm: "", data: "", soft: "", mind: "", saas: "", numbers: "" },
+  topic: { math: "", pm: "", data: "", saas: "", numbers: "" }, speak: -1,
   breathe: { mode: "box", mins: 2 }, buzz: false, rec: {}, thMode: "think", thDraft: "", showKey: false, kcv: null,
 };
 const DRILL_META = {
   math: { title: "Case maths sprint", short: "Case maths", tab: "consult", pen: "pen-consult", track: "consult" },
   pm: { title: "Formula sprint", short: "Formula sprint", tab: "pm", pen: "pen-pm", track: "pm" },
   data: { title: "Analytics maths sprint", short: "Analytics maths", tab: "data", pen: "pen-data", track: "data" },
+  saas: { title: "SaaS metrics sprint", short: "SaaS metrics", tab: "consult", pen: "pen-saas", track: "saas" },
   numbers: { title: "Numbers sprint", short: "Numbers sprint", tab: "consult", pen: "pen-consult", track: "consult" },
 };
 
@@ -107,7 +109,7 @@ function askClaude(term, track = "ai") {
     const p = `Coach me on "${term}" as a practical soft skill: what it is and why it works, three things I could actually say at work using it, the most common mistake people make, and a five-minute exercise to practise it today.`;
     return "https://claude.ai/new?q=" + enc(p);
   }
-  const ctx = { ai: "an AI and agentic-AI", consult: "a strategy-consulting", pm: "a programme/project management and Lean Six Sigma", data: "a data analyst and business analyst" }[track] || "an AI";
+  const ctx = { ai: "an AI and agentic-AI", consult: "a strategy-consulting", pm: "a programme/project management and Lean Six Sigma", data: "a data analyst and business analyst", saas: "a B2B SaaS (strategy, product, go-to-market or customer success)" }[track] || "an AI";
   const prompt = `Explain "${term}" for ${ctx} interview: what it is, how it works, a real business example, common misconceptions, and two likely interview questions with crisp model answers.`;
   return "https://claude.ai/new?q=" + enc(prompt);
 }
@@ -195,7 +197,7 @@ function currentDrop() {
   const k = dayKey(), slot = slotNow();
   const rng = rngFrom(`drop-${k}-${slot}`);
   const cards = [...sample(rng, learnIds("ai"), 3), ...sample(rng, learnIds("consult"), 2), ...sample(rng, learnIds("pm"), 1),
-    ...sample(rng, learnIds("data"), 2), ...sample(rng, learnIds("soft"), 1), ...sample(rng, learnIds("mind"), 1)];
+    ...sample(rng, learnIds("data"), 2), ...sample(rng, learnIds("soft"), 1), ...sample(rng, learnIds("mind"), 1), ...sample(rng, learnIds("saas"), 1)];
   return { id: `${k}-${slot}-local`, label: SLOT_LABELS[slot], cards, case: pick(rng, LIB.cases).id, guess: pick(rng, LIB.guesses).id, why: {} };
 }
 
@@ -296,6 +298,7 @@ const ROUTES = [
   [/^#\/ai(?:\/(learn|quiz|buzz))?$/, (m) => viewTrack("ai", m[1] || "learn")],
   [/^#\/pm(?:\/(learn|quiz|drill))?$/, (m) => viewTrack("pm", m[1] || "learn")],
   [/^#\/consult(?:\/(cases|guess|toolkit|math|numbers))?$/, (m) => viewConsult(m[1] || "cases")],
+  [/^#\/saas(?:\/(learn|interview|quiz|drill|bench))?$/, (m) => viewSaas(m[1] || "learn")],
   [/^#\/data(?:\/(learn|interview|quiz|drill))?$/, (m) => viewData(m[1] || "learn")],
   [/^#\/soft(?:\/(guides|practice|learn|quiz))?$/, (m) => viewSoft(m[1] || "guides")],
   [/^#\/mind(?:\/(training|tools|learn|quiz))?$/, (m) => viewMind(m[1] || "training")],
@@ -341,6 +344,17 @@ function show(html, tab, pen = "pen-ink") {
   $view.className = pen;
   $view.innerHTML = html;
   setNav(tab, pen);
+  revealTab();
+}
+
+/** On narrow screens a row of section tabs scrolls sideways: keep the current one in view. */
+function revealTab() {
+  const cur = $view.querySelector('.tabs a[aria-current="page"]');
+  const bar = cur?.parentElement;
+  if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+  const a = cur.getBoundingClientRect(), r = bar.getBoundingClientRect();
+  if (a.right > r.right) bar.scrollLeft += a.right - r.right + 16;
+  else if (a.left < r.left) bar.scrollLeft -= r.left - a.left + 16;
 }
 
 // ---------------------------------------------------------------- run chart
@@ -465,6 +479,7 @@ function viewToday() {
       <li><a class="row pen-mind" href="#/kims/1"><div class="row-t">Kim's game</div><div class="row-d">Study a set of objects, then pick them out. The spy-school drill for attention and memory.</div></a></li>
       <li><a class="row pen-consult" href="#/drill/math"><div class="row-t">Case maths sprint</div><div class="row-d">10 generated questions: percentages, growth, breakeven, valuation, units.</div></a></li>
       <li><a class="row pen-data" href="#/drill/data"><div class="row-t">Analytics maths sprint</div><div class="row-d">Funnels, A/B tests, sample sizes, margins of error, NPS, persistency and APE.</div></a></li>
+      <li><a class="row pen-saas" href="#/drill/saas"><div class="row-t">SaaS metrics sprint</div><div class="row-d">ARR bridges, NRR and GRR, CAC payback, magic number, burn multiple, Rule of 40 and pricing maths.</div></a></li>
       <li><a class="row pen-pm" href="#/drill/pm"><div class="row-t">PM and Six Sigma formulas sprint</div><div class="row-d">Earned value, PERT, critical path, takt, Little's Law, DPMO, Cpk and more.</div></a></li>
       <li><a class="row pen-consult" href="#/guess/new"><div class="row-t">Improvise a guesstimate</div><div class="row-d">A fresh market-sizing problem with a worked driver tree.</div></a></li>
     </ul>`, "today", "pen-ink");
@@ -515,6 +530,7 @@ function trackTabs(track, tab) {
     : track === "data" ? [["learn", "Learn"], ["interview", "Interview"], ["quiz", "Quiz"], ["drill", "Drills"]]
       : track === "soft" ? [["guides", "Guides"], ["practice", "Daily practice"], ["learn", "Tips"], ["quiz", "Quiz"]]
       : track === "mind" ? [["training", "Training"], ["tools", "Tools"], ["learn", "Techniques"], ["quiz", "Quiz"]]
+      : track === "saas" ? [["learn", "Learn"], ["interview", "Interview"], ["quiz", "Quiz"], ["drill", "Drills"], ["bench", "Benchmarks"]]
       : [["learn", "Learn"], ["quiz", "Quiz"], ["drill", "Formula drills"]];
   return `<nav class="tabs ${PEN[track]}" aria-label="${esc(trackName(track))} sections">${tabs.map(([k, l]) => `<a href="#/${track}/${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
 }
@@ -564,6 +580,36 @@ function viewTrack(track, tab) {
   show(`<h1>${esc(trackName(track))}</h1>${trackTabs(track, tab)}${body}`, track, PEN[track]);
 }
 
+/** Consulting and B2B SaaS share the Consulting tab. */
+function saasSwitch(on) {
+  return `<nav class="switch" aria-label="Consulting or B2B SaaS">
+    <a href="#/consult" class="pen-consult" ${on === "consult" ? 'aria-current="page"' : ""}>Consulting</a>
+    <a href="#/saas" class="pen-saas" ${on === "saas" ? 'aria-current="page"' : ""}>B2B SaaS</a></nav>`;
+}
+
+const SAAS_FIELD = "B2B SaaS benchmarks";
+
+function viewSaas(tab) {
+  let body;
+  if (tab === "interview") body = interviewHTML("saas");
+  else if (tab === "quiz") body = quizLauncher("saas");
+  else if (tab === "drill") body = drillLauncher("saas");
+  else if (tab === "bench") body = saasBenchHTML();
+  else body = `<p class="sub">How subscription software companies grow, sell, price, keep customers and get valued: the metrics boards and investors use, go-to-market, pricing for the AI era, and selling SaaS in India.</p>${libraryHTML("saas")}`;
+  show(`${saasSwitch("saas")}<h1>${esc(trackName("saas"))}</h1>${trackTabs("saas", tab)}${body}`, "consult", PEN.saas);
+}
+
+function saasBenchHTML() {
+  const g = (LIB.numbers || []).find((x) => x.field === SAAS_FIELD);
+  if (!g) return `<p class="empty">Benchmarks arrive with the next content update.</p>`;
+  const quiz = numberPool(SAAS_FIELD).length;
+  return `<p class="sub">The numbers to quote in a SaaS interview: what "good" looks like for growth, retention, payback, margins and valuation. Benchmarks move every year, so say the source and the year.</p>
+    ${quiz >= 4 ? `<div class="btnrow"><a class="btn pen" href="#/drill/${enc(`numbers:${SAAS_FIELD}`)}">Quiz me on these (${quiz})</a></div>` : ""}
+    <ul class="rows nums" style="margin-top:12px">${g.items.map((i) => `<li><details class="num pen-saas"><summary><span class="num-l">${esc(i.label)}</span><span class="num-v">${esc(i.v)}</span></summary>
+      ${i.note ? `<p>${esc(i.note)}</p>` : ""}<p class="small">${esc([i.asof, i.src ? `Source: ${i.src}` : ""].filter(Boolean).join(". "))}</p></details></li>`).join("")}</ul>
+    <p class="small" style="margin-top:12px">Checked December 2026. Tap a number for context and its source.</p>`;
+}
+
 function viewConsult(tab) {
   let body = "";
   if (tab === "cases") {
@@ -590,7 +636,7 @@ function viewConsult(tab) {
   } else if (tab === "toolkit") body = libraryHTML("consult");
   else if (tab === "numbers") body = numbersHTML();
   else body = drillLauncher("math");
-  show(`<h1>Consulting</h1>${consultTabs(tab)}${body}`, "consult", "pen-consult");
+  show(`${saasSwitch("consult")}<h1>Consulting</h1>${consultTabs(tab)}${body}`, "consult", "pen-consult");
 }
 
 // ---------------------------------------------------------------- card detail
@@ -607,7 +653,7 @@ function viewCard(id) {
   const status = b < 0 ? "Not studied yet" : `Box ${b} of 5, ${st.d > Date.now() ? `next review in ${dueIn(st.d)}` : "due now"}`;
   const tab = navTab(c.track);
   const qa = isQA(c);
-  const back = qa ? `<a href="#/data/interview">Back to interview questions</a>` : `<a href="${TRACK_HOME[c.track]}">Back to ${esc(trackName(c.track))}</a>`;
+  const back = qa ? `<a href="#/${c.track}/interview">Back to interview questions</a>` : `<a href="${TRACK_HOME[c.track]}">Back to ${esc(trackName(c.track))}</a>`;
   const body = qa ? qaBody(c) : `
       ${aka.length ? `<p class="small">Also called: ${esc(aka.join(", "))}</p>` : ""}
       ${c.inbox ? `<p class="small">From your words${/^\d{4}-\d{2}-\d{2}$/.test(c.added || "") ? `, added ${esc(shortDate(c.added))}` : ""}.</p>` : ""}
@@ -655,30 +701,36 @@ function askClaudeQA(c) {
 function viewData(tab) {
   let body = "";
   if (tab === "learn") body = libraryHTML("data");
-  else if (tab === "interview") body = interviewHTML();
+  else if (tab === "interview") body = interviewHTML("data");
   else if (tab === "quiz") body = quizLauncher("data");
   else body = drillLauncher("data");
   show(`<h1>${esc(trackName("data"))}</h1>${trackTabs("data", tab)}${body}`, "data", PEN.data);
 }
 
-function interviewHTML() {
-  const all = qaIds("data");
+const QA_BLURB = {
+  data: "questions data and business analyst interviewers ask most,",
+  saas: "questions B2B SaaS interviewers ask, for strategy, product, sales and customer success roles,",
+};
+
+function interviewHTML(track) {
+  const all = qaIds(track);
   const notes = St.state().notes;
   const ms = St.mastery(all);
   const written = all.filter((id) => (notes[id] || "").trim()).length;
-  const cats = qaCatsOf("data").map((cat) => {
-    const ids = BY_CAT.get(`data|${cat}`) || [];
+  const cats = qaCatsOf(track).map((cat) => {
+    const ids = BY_CAT.get(`${track}|${cat}`) || [];
     const rows = ids.map((id) => {
       const c = CARDS.get(id);
-      return `<li><a class="row pen-data" href="#/card/${enc(id)}"><div class="row-t"><span>${esc(c.term)}</span>${tray(St.boxOf(id))}</div>
+      return `<li><a class="row ${PEN[track]}" href="#/card/${enc(id)}"><div class="row-t"><span>${esc(c.term)}</span>${tray(St.boxOf(id))}</div>
         <div class="row-m">${notes[id] ? "Your answer is written" : esc(firstSentence(c.test || c.def, 110))}</div></a></li>`;
     }).join("");
-    return `<div class="spread"><h2>${esc(cat.replace(/^Interview: /, ""))}</h2><a class="small" href="#/study/${enc(`cat:data:${cat}`)}">Practise these</a></div><ul class="rows">${rows}</ul>`;
+    return `<div class="spread"><h2>${esc(cat.replace(/^Interview: /, ""))}</h2><a class="small" href="#/study/${enc(`cat:${track}:${cat}`)}">Practise these</a></div><ul class="rows">${rows}</ul>`;
   }).join("");
-  return `<div class="sheet pen-edge pen-data">
+  if (!all.length) return `<p class="empty">Interview questions arrive with the next content update.</p>`;
+  return `<div class="sheet pen-edge ${PEN[track]}">
       <h2 class="mt0">Interview practice</h2>
-      <p class="sub">${all.length} questions data and business analyst interviewers ask most, each with what they're testing, how to structure the answer, a model answer and likely follow-ups. Answer out loud, then check. Write your own version in the box on each question; it stays on this device.</p>
-      <a class="btn pen wide" href="#/study/${enc("qa:data")}">Practise 10 questions</a>
+      <p class="sub">${all.length} ${QA_BLURB[track] || "interview questions"} each with what they're testing, how to structure the answer, a model answer and likely follow-ups. Answer out loud, then check. Write your own version in the box on each question; it stays on this device.</p>
+      <a class="btn pen wide" href="#/study/${enc(`qa:${track}`)}">Practise 10 questions</a>
       <p class="small" style="margin:10px 0 0">${ms.m} of ${ms.total} answered confidently, ${written} with your own answer written.</p>
     </div>${cats}`;
 }
@@ -726,7 +778,7 @@ function viewInbox() {
     .map((x) => ({ term: x.term, track: x.track, at: (x.at || 0) * 1000, via: "api" }));
   const rows = [...mine, ...others].slice(0, 60).map((it) => `<li class="row word-row"><div><b>${esc(it.term)}</b>
       <div class="row-m">${esc(it.track && it.track !== "auto" ? TRACK_SHORT[it.track] || it.track : "Any track")}${it.at ? `, ${esc(timeAgo(it.at))}` : ""}</div></div>${wordStatus(it)}</li>`).join("");
-  const trackOpts = [["auto", "Let the refresh decide"], ["ai", "AI & Agentic"], ["data", "Data & Business Analysis"], ["consult", "Consulting"], ["pm", "PM, Lean & Six Sigma"], ["soft", "Soft Skills"], ["mind", "Mental Strength"]]
+  const trackOpts = [["auto", "Let the refresh decide"], ["ai", "AI & Agentic"], ["data", "Data & Business Analysis"], ["consult", "Consulting"], ["pm", "PM, Lean & Six Sigma"], ["soft", "Soft Skills"], ["mind", "Mental Strength"], ["saas", "B2B SaaS"]]
     .map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
   show(`<h1>Drop a word</h1>
     <p class="sub">Heard a term in a meeting, a webinar or the news? Save it here. The next refresh looks it up and turns it into a card with a definition, why it matters and a source.</p>
@@ -1176,7 +1228,7 @@ function viewInterview(tab) {
   sbRefresh();
   const views = [["practise", "Practise"], ["stories", "Your stories"], ["history", "History"]];
   const body = tab === "stories" ? storiesHTML() : tab === "history" ? historyHTML() : practiseHTML();
-  show(`<h1>Consulting</h1>${consultTabs("interview")}
+  show(`${saasSwitch("consult")}<h1>Consulting</h1>${consultTabs("interview")}
     <div class="chips sp-views">${views.map(([k, l]) => `<a class="chip pen-consult" href="#/interview/${k}" aria-current="${k === tab}">${l}</a>`).join("")}</div>
     ${body}`, "consult", "pen-consult");
 }
@@ -1857,7 +1909,7 @@ function numbersHTML() {
   const best = St.state().drills.best.numbers;
   const total = fields.reduce((a, g) => a + g.items.length, 0);
   const chips = ["", ...fields.map((g) => g.field)].map((f) => `<button class="chip" aria-pressed="${f === sel}" data-act="topic" data-set="numbers" data-topic="${esc(f)}">${f ? esc(f) : "All fields"}</button>`).join("");
-  return `<p class="sub">The figures guesstimates start from: people, money, markets, transport, energy and food, the world, and units. In an interview, say the number, the year and that it's approximate.</p>
+  return `<p class="sub">The figures guesstimates start from: people, money, markets, transport, energy and food, the world, B2B SaaS benchmarks, and units. In an interview, say the number, the year and that it's approximate.</p>
     <div class="sheet pen-edge pen-consult">
       <h2 class="mt0">Numbers sprint</h2>
       <p class="sub">10 questions from ${numberPool(sel).length} figures: pick the closest value. Recalling beats rereading. Score 8 or more for a 20 XP bonus.</p>
@@ -2275,7 +2327,7 @@ function buildSet(n) {
   }
   // two worked problems and a fingertip number
   items.push(drillAsItem(drillItem("math", rng), "consult"));
-  const other = n % 2 ? "data" : "pm";
+  const other = ["pm", "data", "saas"][n % 3];
   items.push(drillAsItem(drillItem(other, rng), other));
   const num = staleFirst(rng, numberPool(""), D.seenN);
   if (num) { items.push({ ...numberQuestion(num, rng), lvl: 2, track: "consult", drill: true }); seen.n.push(num.id); }

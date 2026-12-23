@@ -278,3 +278,25 @@ test("daily sets: a new set each day, but only once the previous set is finished
   assert.equal(back.sets.n, 3);
   assert.equal(back.sets.items[0].q, "set 3 q0");
 });
+
+test("B2B SaaS badges: half the track mastered, and a 9 in the SaaS metrics sprint", async () => {
+  shim({ [KEY]: saved({ xp: 100 }) });
+  const St = await loadStore();
+  const s = St.state();
+  const cards = Array.from({ length: 10 }, (_, i) => ({ id: `saas:c${i}`, track: "saas" }));
+  St.setLibrary({ cards, guides: 0, plan: 30, speakStory: [] });
+  const ids = St.BADGES.map((b) => b.id);
+  assert.equal(new Set(ids).size, ids.length, "badge ids are unique");
+  assert.ok(ids.includes("saas50") && ids.includes("saas9"));
+  for (let i = 0; i < 4; i++) s.cards[`saas:c${i}`] = { b: 4, d: Date.now() + 1e9 };
+  St.checkBadges();
+  assert.ok(!s.badges.saas50, "four of ten isn't half");
+  s.cards["saas:c4"] = { b: 5, d: Date.now() + 1e9 };
+  St.checkBadges();
+  assert.ok(s.badges.saas50, "five of ten mastered is half");
+  St.recordDrillSprint("saas", 8, 90);
+  assert.ok(!s.badges.saas9);
+  St.recordDrillSprint("saas", 9, 120);
+  assert.ok(s.badges.saas9, "Board-ready");
+  assert.equal(s.drills.best.saas.score, 9);
+});

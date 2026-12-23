@@ -28,7 +28,7 @@ from inbox import log, one_line
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TZ = dt.timezone(dt.timedelta(hours=5, minutes=30))  # the app's day turns over at midnight in India
-ROTATION = ["ai", "consult", "pm", "data", "soft", "mind"]
+ROTATION = ["ai", "consult", "pm", "data", "soft", "mind", "saas"]
 PER_DAY = 4
 QUESTIONS = "fresh_questions.md"
 PUZZLES = "fresh_puzzles.md"
@@ -44,7 +44,7 @@ def today(now: float) -> str:
 
 
 def tracks_for(day: str) -> list[str]:
-    """Four tracks a day, taking turns so every track gets the same share over three days."""
+    """Four tracks a day, taking turns so every track gets the same share over a week."""
     n = dt.date.fromisoformat(day).toordinal()
     return [ROTATION[(n * PER_DAY + k) % len(ROTATION)] for k in range(PER_DAY)]
 
@@ -174,7 +174,7 @@ def run(root: pathlib.Path, net, now: float, key: str = "", model: str = "claude
         headlines = []
     prompt = (
         "You write practice material for an interview-prep app. Its user is a working professional preparing for "
-        "consulting, product, data and AI roles, who is also building soft skills and mental strength. "
+        "consulting, product, B2B SaaS, data and AI roles, who is also building soft skills and mental strength. "
         f"Today is {day}.\n\n"
         f"Write {len(wanted)} new multiple-choice scenario questions, one for each of these tracks:\n"
         + "".join(f'- {t} ({names[t]}). Use one of these categories: {"; ".join(cats[t])}\n' for t in wanted)

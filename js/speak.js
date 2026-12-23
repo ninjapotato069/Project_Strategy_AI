@@ -172,7 +172,7 @@ export function storiesFor(q, bank, n = 2) {
     .filter(([, k]) => k > 0).sort((a, b) => b[1] - a[1] || a[2] - b[2]).slice(0, n).map(([s]) => s);
 }
 
-// ---------- the story bank: sealed in this public repository, opened on the phone with Rohan's unlock code ----------
+// ---------- the story bank: sealed in this public repository, opened on the device with the owner's unlock code ----------
 const SB_AAD = "psai-sb1"; // must match interview/build_story_bank.py in the private repository
 /** "abcde-fghjk …" -> "ABCDEFGHJK…": spaces, dashes and case don't matter. */
 export const normCode = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");

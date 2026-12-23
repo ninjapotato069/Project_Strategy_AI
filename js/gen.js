@@ -806,10 +806,373 @@ export const DATAGEN = {
   npsCalc, stickiness, clvCalc, persistencyCalc, apeCalc,
 };
 
+// =====================================================================
+// B2B SaaS metrics
+// =====================================================================
+/** Whole numbers with thousands commas: 18000 -> "18,000". */
+const grp = (x) => String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+/** Dollars the way SaaS people write them: $950, $8,333, $22K, $150K, $48.4M, $1.2B. */
+export const usd = (z) => {
+  const a = Math.abs(z), sg = z < 0 ? "−" : "";
+  if (a >= 1e9) return `${sg}$${trimNum(roundSig(a / 1e9, 3), 2)}B`;
+  if (a >= 1e6) return `${sg}$${trimNum(roundSig(a / 1e6, 3), 2)}M`;
+  if (a >= 1e4) return `${sg}$${trimNum(roundSig(a / 1e3, 3), 1)}K`;
+  if (a >= 100) return `${sg}$${grp(a)}`;
+  return `${sg}$${trimNum(a, 2)}`;
+};
+const signed = (x) => (x < 0 ? `−${-x}` : String(x));
+const grade = (bm) => (bm < 1 ? "amazing" : bm <= 1.5 ? "great" : bm <= 2 ? "good" : bm <= 3 ? "suspect" : "bad");
+const mnCall = (m) => (m >= 0.75 ? "invest more in growth" : m >= 0.5 ? "keep spending, but tune efficiency" : "fix efficiency before spending more");
+
+function arrFromMrr(rng) {
+  const mrr = pick(rng, [80, 120, 150, 250, 420, 600, 750]) * 1e3;
+  const one = pick(rng, [20, 30, 45, 60]) * 1e3;
+  const v = mrr * 12;
+  return {
+    topic: "ARR & growth",
+    q: `This month's recurring subscription revenue (MRR) is ${usd(mrr)}. The company also earned ${usd(one)} of one-time implementation fees. What is its ARR?`,
+    ...build(rng, v, [(mrr + one) * 12, mrr + one, v + one], usd),
+    steps: [
+      `ARR counts recurring revenue only, so leave out the ${usd(one)} of one-time fees.`,
+      `ARR = MRR × 12 = ${usd(mrr)} × 12 = ${usd(v)}.`,
+    ],
+  };
+}
+
+/** One year's ARR movements, as shares of opening ARR. */
+function bridge(rng) {
+  const open = pick(rng, [10, 20, 25, 40, 50, 80]) * 1e6;
+  const f = (arr) => open * pick(rng, arr);
+  return { open, nw: f([0.15, 0.2, 0.25, 0.3]), ex: f([0.08, 0.1, 0.12, 0.15]), con: f([0.02, 0.03, 0.04]), ch: f([0.05, 0.06, 0.08, 0.1]) };
+}
+const bridgeText = (b) => `Opening ARR was ${usd(b.open)}. New customers added ${usd(b.nw)}, expansion ${usd(b.ex)}, downgrades cost ${usd(b.con)} and churn ${usd(b.ch)}.`;
+
+function arrBridge(rng) {
+  const b = bridge(rng);
+  const v = b.open + b.nw + b.ex - b.con - b.ch;
+  return {
+    topic: "ARR & growth",
+    q: `${bridgeText(b)} What is closing ARR?`,
+    ...build(rng, v, [b.open + b.nw + b.ex, b.open + b.nw + b.ex + b.con + b.ch, b.open + b.nw - b.ch], usd),
+    steps: [
+      "Closing ARR = opening + new + expansion − contraction − churn.",
+      `= ${usd(b.open)} + ${usd(b.nw)} + ${usd(b.ex)} − ${usd(b.con)} − ${usd(b.ch)} = ${usd(v)}.`,
+    ],
+  };
+}
+
+function arrGrowth(rng) {
+  const b = bridge(rng);
+  const nn = b.nw + b.ex - b.con - b.ch;
+  const v = nn / b.open;
+  return {
+    topic: "ARR & growth",
+    q: `${bridgeText(b)} By how much did ARR grow?`,
+    ...build(rng, v, [b.nw / b.open, (b.nw + b.ex) / b.open, (b.nw + b.ex + b.con + b.ch) / b.open], (z) => fmtPct(z, 1)),
+    steps: [
+      `Net new ARR = ${usd(b.nw)} + ${usd(b.ex)} − ${usd(b.con)} − ${usd(b.ch)} = ${usd(nn)}.`,
+      `Growth = ${usd(nn)} ÷ ${usd(b.open)} = ${fmtPct(v, 1)}.`,
+    ],
+  };
+}
+
+/** A year of movements in last year's customers, plus new-customer ARR to ignore. */
+function cohort(rng) {
+  const start = pick(rng, [5, 8, 10, 12, 20, 30]) * 1e6;
+  const f = (arr) => start * pick(rng, arr);
+  return { start, ex: f([0.1, 0.12, 0.15, 0.2, 0.25]), con: f([0.02, 0.03, 0.04, 0.05]), ch: f([0.04, 0.05, 0.06, 0.08, 0.1]), nw: f([0.2, 0.3, 0.4]) };
+}
+const cohortText = (c) => `A year ago your customers paid ${usd(c.start)} of ARR. Since then those customers expanded by ${usd(c.ex)}, downgraded by ${usd(c.con)} and churned ${usd(c.ch)}, and new customers added ${usd(c.nw)}.`;
+
+function nrrCalc(rng) {
+  const c = cohort(rng);
+  const v = (c.start + c.ex - c.con - c.ch) / c.start;
+  return {
+    topic: "Retention",
+    q: `${cohortText(c)} What is net revenue retention?`,
+    ...build(rng, v, [(c.start + c.ex - c.con - c.ch + c.nw) / c.start, (c.start - c.con - c.ch) / c.start, (c.start + c.ex) / c.start], (z) => fmtPct(z, 0)),
+    steps: [
+      "NRR follows the same customers, so new-customer ARR stays out.",
+      `NRR = (${usd(c.start)} + ${usd(c.ex)} − ${usd(c.con)} − ${usd(c.ch)}) ÷ ${usd(c.start)} = ${fmtPct(v, 0)}.`,
+    ],
+  };
+}
+
+function grrCalc(rng) {
+  const c = cohort(rng);
+  const v = (c.start - c.con - c.ch) / c.start;
+  return {
+    topic: "Retention",
+    q: `${cohortText(c)} What is gross revenue retention?`,
+    ...build(rng, v, [(c.start + c.ex - c.con - c.ch) / c.start, (c.start - c.ch) / c.start, (c.start + c.ex - c.ch) / c.start], (z) => fmtPct(z, 0)),
+    steps: [
+      "GRR counts only losses: downgrades and churn. Expansion and new customers stay out, so it can't exceed 100%.",
+      `GRR = (${usd(c.start)} − ${usd(c.con)} − ${usd(c.ch)}) ÷ ${usd(c.start)} = ${fmtPct(v, 0)}.`,
+    ],
+  };
+}
+
+function churnCompound(rng) {
+  const m = pick(rng, [0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.05]);
+  const keep = Math.pow(1 - m, 12);
+  const v = 1 - keep;
+  return {
+    topic: "Retention",
+    q: `A self-serve product loses ${fmtPct(m, 1)} of its customers every month. Roughly what share does it lose over a year?`,
+    ...build(rng, v, [m * 12, m, keep], (z) => fmtPct(z, 0)),
+    steps: [
+      `Customers kept for a year = (1 − ${trimNum(m, 3)})^12 = ${fmtPct(keep, 0)}.`,
+      `Annual churn = 1 − ${fmtPct(keep, 0)} ≈ ${fmtPct(v, 0)}. Multiplying by 12 (${fmtPct(m * 12, 0)}) overstates it, because each month's churn applies to a smaller base.`,
+    ],
+  };
+}
+
+function logoVsRevenue(rng) {
+  const n = pick(rng, [200, 400, 500, 800]);
+  const arpa = pick(rng, [10, 12, 20, 25]) * 1e3;
+  const lostShare = pick(rng, [0.1, 0.12, 0.15, 0.2]);
+  const small = pick(rng, [0.25, 0.3, 0.4, 0.5]);
+  const lost = Math.round(n * lostShare);
+  const arr = n * arpa, lostArr = lost * arpa * small;
+  const logo = lost / n, rev = lostArr / arr;
+  const lbl = (a, b) => `Logo churn ${fmtPct(a, 0)}, revenue churn ${fmtPct(b, 1)}`;
+  return {
+    topic: "Retention",
+    q: `You started the year with ${n} customers and ${usd(arr)} of ARR. During the year ${lost} customers left; together they paid ${usd(lostArr)} a year. What were logo churn and revenue churn?`,
+    ...buildStr(rng, lbl(logo, rev), [lbl(rev, logo), lbl(logo, logo), lbl(logo, rev * 2)]),
+    steps: [
+      `Logo churn = ${lost} ÷ ${n} = ${fmtPct(logo, 0)}.`,
+      `Revenue churn = ${usd(lostArr)} ÷ ${usd(arr)} = ${fmtPct(rev, 1)}.`,
+      "The customers who left were smaller than average, so revenue churn is lower than logo churn. Investors weight revenue churn.",
+    ],
+  };
+}
+
+function cacCalc(rng) {
+  const mkt = pick(rng, [200, 300, 400, 600]) * 1e3;
+  const sales = pick(rng, [500, 600, 800, 1000]) * 1e3;
+  const n = pick(rng, [40, 50, 60, 80, 100, 120]);
+  const v = (mkt + sales) / n;
+  return {
+    topic: "Unit economics",
+    q: `Last quarter you spent ${usd(mkt)} on marketing campaigns and ${usd(sales)} on sales salaries and commissions, and won ${n} new customers. What is blended CAC?`,
+    ...build(rng, v, [mkt / n, sales / n, v / 3], usd),
+    steps: [
+      `Blended CAC counts all sales and marketing cost: ${usd(mkt)} + ${usd(sales)} = ${usd(mkt + sales)}.`,
+      `CAC = ${usd(mkt + sales)} ÷ ${n} = ${usd(v)} per new customer.`,
+    ],
+  };
+}
+
+function cacPayback(rng) {
+  const mrr = pick(rng, [400, 500, 750, 1000, 1200, 1500, 2000]);
+  const gm = pick(rng, [0.7, 0.75, 0.8, 0.85]);
+  const cac = Math.round((mrr * gm * pick(rng, [8, 10, 12, 15, 18, 20, 24])) / 100) * 100;
+  const v = cac / (mrr * gm);
+  const fmt = (z) => `${trimNum(z, 1)} months`;
+  return {
+    topic: "Unit economics",
+    q: `CAC is ${usd(cac)}. A new customer pays ${usd(mrr)} a month, and gross margin is ${fmtPct(gm, 0)}. What is the CAC payback period?`,
+    ...build(rng, v, [cac / mrr, v * 12 / 10, cac / (mrr * (1 - gm))], fmt),
+    steps: [
+      `Gross profit a month = ${usd(mrr)} × ${fmtPct(gm, 0)} = ${usd(mrr * gm)}.`,
+      `Payback = ${usd(cac)} ÷ ${usd(mrr * gm)} ≈ ${fmt(v)}. Ignoring gross margin (${fmt(cac / mrr)}) flatters the business.`,
+    ],
+  };
+}
+
+function ltvCac(rng) {
+  const arpa = pick(rng, [200, 300, 400, 500, 800, 1000]);
+  const gm = pick(rng, [0.7, 0.75, 0.8]);
+  const churn = pick(rng, [0.01, 0.015, 0.02, 0.025, 0.03]);
+  const ltv = (arpa * gm) / churn;
+  const cac = Math.max(100, Math.round(ltv / pick(rng, [1.5, 2, 2.5, 3, 4, 5]) / 100) * 100);
+  const v = ltv / cac;
+  const fmt = (z) => `${trimNum(z, 1)} : 1`;
+  return {
+    topic: "Unit economics",
+    q: `ARPA is ${usd(arpa)} a month, gross margin ${fmtPct(gm, 0)}, monthly churn ${fmtPct(churn, 1)} and CAC ${usd(cac)}. What is the LTV:CAC ratio?`,
+    ...build(rng, v, [arpa / churn / cac, (arpa * gm * 12) / cac, (arpa * gm) / (churn * 12) / cac], fmt),
+    steps: [
+      `LTV = ARPA × gross margin ÷ monthly churn = ${usd(arpa)} × ${fmtPct(gm, 0)} ÷ ${fmtPct(churn, 1)} = ${usd(ltv)}.`,
+      `LTV:CAC = ${usd(ltv)} ÷ ${usd(cac)} ≈ ${fmt(v)}. About 3 : 1 is the classic target.`,
+    ],
+  };
+}
+
+function magicNumber(rng) {
+  const sm = pick(rng, [2, 3, 4, 5, 6, 8]) * 1e6;
+  const m = pick(rng, [0.3, 0.4, 0.6, 0.7, 0.8, 1, 1.2]);
+  const nn = sm * m;
+  const lbl = (x, call) => `${trimNum(x, 2)}: ${call}`;
+  const other = pick(rng, ["invest more in growth", "keep spending, but tune efficiency", "fix efficiency before spending more"].filter((c) => c !== mnCall(m)));
+  return {
+    topic: "Efficiency",
+    q: `Sales and marketing spend was ${usd(sm)} last quarter, and this quarter's net new ARR is ${usd(nn)}. What is the magic number, and what does it suggest?`,
+    ...buildStr(rng, lbl(m, mnCall(m)), [lbl(m, other), lbl(1 / m, mnCall(1 / m)), lbl(m * 4, mnCall(m * 4)), lbl(m / 2, mnCall(m / 2))]),
+    steps: [
+      `Magic number = net new ARR ÷ last quarter's sales and marketing = ${usd(nn)} ÷ ${usd(sm)} = ${trimNum(m, 2)}.`,
+      "Rule of thumb: above about 0.75, spend more on growth; 0.5–0.75, keep going but tune; below 0.5, fix efficiency first.",
+    ],
+  };
+}
+
+function burnMultiple(rng) {
+  const nn = pick(rng, [4, 5, 6, 8, 10, 12, 15, 20]) * 1e6;
+  const bm = pick(rng, [0.6, 0.8, 1.2, 1.4, 1.8, 2.5, 3.5, 4]);
+  const burn = nn * bm;
+  const lbl = (x) => `${trimNum(x, 2)}: ${grade(x)}`;
+  const wrongGrade = pick(rng, ["amazing", "great", "good", "suspect", "bad"].filter((g) => g !== grade(bm)));
+  return {
+    topic: "Efficiency",
+    q: `A start-up burned ${usd(burn)} of cash last year and added ${usd(nn)} of net new ARR. What is its burn multiple, and how does it rate on David Sacks's scale?`,
+    ...buildStr(rng, lbl(bm), [lbl(1 / bm), `${trimNum(bm, 2)}: ${wrongGrade}`, lbl(bm * 2.5)]),
+    steps: [
+      `Burn multiple = net burn ÷ net new ARR = ${usd(burn)} ÷ ${usd(nn)} = ${trimNum(bm, 2)}.`,
+      "Scale: under 1 amazing, 1–1.5 great, 1.5–2 good, 2–3 suspect, above 3 bad.",
+    ],
+  };
+}
+
+function ruleOf40(rng) {
+  const g = pick(rng, [10, 15, 20, 25, 30, 35, 45, 60]);
+  const m = pick(rng, [-25, -15, -10, -5, 0, 5, 10, 15, 20]);
+  const s = g + m;
+  const lbl = (x) => `${signed(x)}: ${x >= 40 ? "passes" : "falls short"}`;
+  return {
+    topic: "Efficiency",
+    q: `A SaaS company is growing ${g}% a year with a free-cash-flow margin of ${signed(m)}%. What is its Rule of 40 score?`,
+    ...buildStr(rng, lbl(s), [`${signed(s)}: ${s >= 40 ? "falls short" : "passes"}`, ...[g - m, s + 10, s - 10, g].filter((x) => x !== s).map(lbl)]),
+    steps: [
+      `Rule of 40 score = growth + FCF margin = ${g} + (${signed(m)}) = ${signed(s)}.`,
+      s >= 40 ? "40 or more passes: growth and profit together are strong enough." : `Below 40 it falls short by ${40 - s} points: it needs faster growth or a fatter margin.`,
+    ],
+  };
+}
+
+function seatAcv(rng) {
+  const seats = pick(rng, [25, 40, 50, 80, 120, 200]);
+  const price = pick(rng, [15, 20, 30, 45, 60, 99]);
+  const disc = pick(rng, [0, 0.1, 0.15, 0.2, 0.25]);
+  const list = seats * price * 12, v = list * (1 - disc);
+  return {
+    topic: "Pricing",
+    q: `A customer buys ${seats} seats at a list price of ${usd(price)} per seat per month, billed annually${disc ? `, with a ${fmtPct(disc, 0)} discount` : ""}. What is the contract's ACV?`,
+    ...build(rng, v, [seats * price * (1 - disc), list * (1 + disc), list * disc, list * (1 - disc / 2)], usd),
+    steps: [
+      `List value a year = ${seats} × ${usd(price)} × 12 = ${usd(list)}.`,
+      disc ? `After the ${fmtPct(disc, 0)} discount: ${usd(list)} × ${fmtPct(1 - disc, 0)} = ${usd(v)}.` : `No discount, so ACV = ${usd(v)}.`,
+    ],
+  };
+}
+
+function usageBill(rng) {
+  const fee = pick(rng, [500, 1000, 2000, 5000]);
+  const incl = pick(rng, [10, 20, 50, 100]) * 1000;
+  const over = pick(rng, [0.02, 0.05, 0.08, 0.1]);
+  const used = incl * pick(rng, [1.2, 1.5, 1.8, 2, 2.5]);
+  const extra = used - incl, v = fee + extra * over;
+  const n = grp;
+  return {
+    topic: "Pricing",
+    q: `A plan costs ${usd(fee)} a month and includes ${n(incl)} API calls; extra calls cost $${trimNum(over, 2)} each. A customer made ${n(used)} calls this month. What is the bill?`,
+    ...build(rng, v, [fee + used * over, extra * over, fee], usd),
+    steps: [
+      `Calls above the allowance = ${n(used)} − ${n(incl)} = ${n(extra)}.`,
+      `Overage = ${n(extra)} × $${trimNum(over, 2)} = ${usd(extra * over)}; bill = ${usd(fee)} + ${usd(extra * over)} = ${usd(v)}.`,
+    ],
+  };
+}
+
+function annualDiscount(rng) {
+  const m = pick(rng, [10, 15, 20, 25, 30, 49, 50, 99]);
+  const months = pick(rng, [10, 11]);
+  const annual = m * months, v = 1 - months / 12;
+  return {
+    topic: "Pricing",
+    q: `A plan costs ${usd(m)} a month, or ${usd(annual)} a year paid up front. What discount does the annual plan give?`,
+    ...build(rng, v, [(12 - months) / months, 0.1, 0.25], (z) => fmtPct(z, 1)),
+    steps: [
+      `Twelve monthly payments = ${usd(m * 12)}; the annual plan is ${usd(annual)}, i.e. ${12 - months} month${months === 11 ? "" : "s"} free.`,
+      `Discount = 1 − ${usd(annual)} ÷ ${usd(m * 12)} = ${fmtPct(v, 1)}.`,
+    ],
+  };
+}
+
+function pipelineNeeded(rng) {
+  const target = pick(rng, [1, 1.5, 2, 3, 4, 5]) * 1e6;
+  const wr = pick(rng, [0.2, 0.25, 0.3, 0.4]);
+  const v = target / wr;
+  return {
+    topic: "Go-to-market",
+    q: `Your new-ARR target this quarter is ${usd(target)} and your win rate by value is ${fmtPct(wr, 0)}. How much qualified pipeline do you need, before any buffer for slipped deals?`,
+    ...build(rng, v, [target * wr, target * (1 + wr), target * 2], usd),
+    steps: [
+      `Pipeline needed ≈ target ÷ win rate = ${usd(target)} ÷ ${fmtPct(wr, 0)} = ${usd(v)}.`,
+      `That's ${trimNum(1 / wr, 1)}× coverage; teams usually add a buffer for deals that slip.`,
+    ],
+  };
+}
+
+function salesVelocity(rng) {
+  const opps = pick(rng, [40, 60, 80, 100, 150]);
+  const acv = pick(rng, [12, 20, 25, 30, 40, 50]) * 1e3;
+  const wr = pick(rng, [0.2, 0.25, 0.3]);
+  const days = pick(rng, [30, 45, 60, 90]);
+  const v = (opps * acv * wr) / days;
+  return {
+    topic: "Go-to-market",
+    q: `You have ${opps} open opportunities, an average deal of ${usd(acv)}, a ${fmtPct(wr, 0)} win rate and a ${days}-day sales cycle. What is your sales velocity (new ARR per day)?`,
+    ...build(rng, v, [(opps * acv) / days, opps * acv * wr, (opps * acv * wr) / (days / 30)], usd),
+    steps: [
+      "Sales velocity = opportunities × deal size × win rate ÷ cycle length.",
+      `= ${opps} × ${usd(acv)} × ${fmtPct(wr, 0)} ÷ ${days} ≈ ${usd(v)} a day.`,
+    ],
+  };
+}
+
+function deferredRev(rng) {
+  const acv = pick(rng, [60, 120, 180, 240, 360, 480]) * 1e3;
+  const k = pick(rng, [2, 3, 4, 5, 6, 8, 9]);
+  const v = (acv * (12 - k)) / 12;
+  return {
+    topic: "Finance",
+    q: `A customer pays ${usd(acv)} up front for a 12-month subscription. ${k} months later, how much of it is still deferred revenue?`,
+    ...build(rng, v, [(acv * k) / 12, acv, acv / 12], usd),
+    steps: [
+      `Revenue is recognised evenly: ${usd(acv)} ÷ 12 = ${usd(acv / 12)} a month.`,
+      `After ${k} months, ${usd((acv * k) / 12)} is revenue and ${usd(v)} is still deferred.`,
+    ],
+  };
+}
+
+function equityFromMultiple(rng) {
+  const arr = pick(rng, [20, 50, 80, 100, 150, 200]) * 1e6;
+  const mult = pick(rng, [3, 4, 4.5, 6, 8, 10, 12]);
+  const cash = arr * pick(rng, [0.2, 0.3, 0.5]);
+  const ev = arr * mult, v = ev + cash;
+  return {
+    topic: "Finance",
+    q: `A SaaS company with ${usd(arr)} of ARR has an enterprise value of ${trimNum(mult, 1)}× ARR. It holds ${usd(cash)} of cash and has no debt. What is its equity value?`,
+    ...build(rng, v, [ev, ev - cash, arr * mult * 1.2], usd),
+    steps: [
+      `Enterprise value = ${usd(arr)} × ${trimNum(mult, 1)} = ${usd(ev)}.`,
+      `Equity value = EV + cash − debt = ${usd(ev)} + ${usd(cash)} = ${usd(v)}.`,
+    ],
+  };
+}
+
+export const SAASGEN = {
+  arrFromMrr, arrBridge, arrGrowth, nrrCalc, grrCalc, churnCompound, logoVsRevenue, cacCalc, cacPayback, ltvCac,
+  magicNumber, burnMultiple, ruleOf40, seatAcv, usageBill, annualDiscount, pipelineNeeded, salesVelocity, deferredRev,
+  equityFromMultiple,
+};
+
 export const DRILLS = {
   math: { name: "Case maths", track: "consult", gens: MATH },
   pm: { name: "PM & Six Sigma formulas", track: "pm", gens: PMGEN },
   data: { name: "Data & analytics maths", track: "data", gens: DATAGEN },
+  saas: { name: "SaaS metrics", track: "saas", gens: SAASGEN },
 };
 
 export function drillTopics(set) {
@@ -1312,6 +1675,42 @@ const tplToll = (rng) => {
   };
 };
 
+// ---------- B2B SaaS puzzles (1.7) ----------
+const SAAS_MARKETS = [
+  { n: "payroll and HR software", base: "firms with 10–500 employees", firms: [8, 10, 12], adopt: [0.25, 0.3, 0.4],
+    price: (rng) => { const emp = pick(rng, [20, 30, 40]), pepm = pick(rng, [50, 75, 100]); return { acv: emp * pepm * 12, how: `${emp} employees × ₹${pepm} per employee a month × 12` }; } },
+  { n: "accounting and GST billing software", base: "small businesses that file GST returns", firms: [60, 80, 100], adopt: [0.15, 0.2, 0.25],
+    price: (rng) => { const p = pick(rng, [4800, 6000, 9000, 12000]); return { acv: p, how: `₹${fmtIN(p / 12, 0)} a month, billed yearly` }; } },
+  { n: "CRM software", base: "firms with a sales team", firms: [5, 8, 10], adopt: [0.1, 0.15, 0.2],
+    price: (rng) => { const seats = pick(rng, [4, 6, 10]), pp = pick(rng, [600, 1000, 1500]); return { acv: seats * pp * 12, how: `${seats} seats × ₹${fmtIN(pp, 0)} a month × 12` }; } },
+];
+
+const tplSaasMarket = (rng) => {
+  const m = pick(rng, SAAS_MARKETS);
+  const firms = pick(rng, m.firms) * 1e5, adopt = pick(rng, m.adopt), { acv, how } = m.price(rng);
+  const buyers = firms * adopt, ref = buyers * acv;
+  return {
+    q: `What is the yearly market for ${m.n} subscriptions among India's ${m.base}?`, unit: "a year", money: true, ref,
+    assume: [[`Target firms (${m.base})`, fmtBig(firms)], ["Share that buy this kind of software", fmtPct(adopt, 0)], ["Price per firm", `₹${fmtIN(acv, 0)} a year (${how})`]],
+    steps: [`Buying firms ≈ ${fmtBig(firms)} × ${fmtPct(adopt, 0)} ≈ ${fmtBig(buyers)}.`, `Price per firm ≈ ${how} ≈ ₹${fmtIN(acv, 0)} a year.`, `Market ≈ ${fmtBig(buyers)} × ₹${fmtIN(acv, 0)} ≈ ₹${fmtBig(ref)} a year.`],
+    tip: "Size SaaS markets bottom-up: accounts × price per account. Then separate TAM (everyone who could use it), SAM (who you can reach) and SOM (what you can win in 3–5 years), and check against the market leaders' revenue.",
+  };
+};
+
+const tplSaasReps = (rng) => {
+  const quota = pick(rng, [500, 600, 750, 900]) * 1e3, att = pick(rng, [0.65, 0.7, 0.75, 0.8]);
+  const have = pick(rng, [3, 4, 5, 6]), ramp = pick(rng, [0.5, 0.6]);
+  const fromHave = have * quota * att;
+  const target = Math.round((fromHave * pick(rng, [1.6, 2, 2.5, 3])) / 5e5) * 5e5;
+  const gap = target - fromHave, perNew = quota * att * ramp, ref = gap / perNew;
+  return {
+    q: `A SaaS company wants ${usd(target)} of new ARR next year and has ${have} fully ramped account executives. How many new account executives should it hire?`, unit: "new account executives", ref,
+    assume: [["Quota per ramped AE", usd(quota)], ["Average attainment", fmtPct(att, 0)], ["A new hire's output in year one (ramp)", fmtPct(ramp, 0)], ["Ramped AEs today", have]],
+    steps: [`Today's team delivers ≈ ${have} × ${usd(quota)} × ${fmtPct(att, 0)} ≈ ${usd(fromHave)}.`, `Gap ≈ ${usd(target)} − ${usd(fromHave)} ≈ ${usd(gap)}.`, `Each new hire delivers ≈ ${usd(quota)} × ${fmtPct(att, 0)} × ${fmtPct(ramp, 0)} ≈ ${usd(perNew)} in year one.`, `New AEs ≈ ${usd(gap)} ÷ ${usd(perNew)} ≈ ${trimNum(ref, 1)}, so hire about ${Math.ceil(ref)}.`],
+    tip: "Hire ahead of need: ramp takes months and some reps leave during the year. Check there's enough pipeline for the new reps, and add SDRs and solutions engineers in proportion.",
+  };
+};
+
 export const GUESS = {
   cars: tplCars, chai: tplChai, pumps: tplPumps, chargers: tplChargers, flights: tplFlights, outlet: tplOutlet,
   lpg: tplLpg, diapers: tplDiapers, helmets: tplHelmets, phones: tplPhones, gpus: tplGpus, power: tplPower,
@@ -1319,7 +1718,7 @@ export const GUESS = {
   weddings: tplWeddingsCity, atms: tplAtms, beds: tplBeds, teachers: tplTeachers, salons: tplSalons, food: tplFood,
   oil: tplOil, bats: tplBats, acs: tplAcs, water: tplWater, laptops: tplLaptops, stalls: tplStalls, bottled: tplBottled,
   mall: tplMall, dentists: tplDentists, cardspend: tplCardSpend, buses: tplBuses, gyms: tplGyms, homepower: tplHomePower,
-  toll: tplToll,
+  toll: tplToll, saasmarket: tplSaasMarket, saasreps: tplSaasReps,
 };
 
 /** The order daily sets walk through the puzzle types: fixed, so consecutive sets never repeat a type. */

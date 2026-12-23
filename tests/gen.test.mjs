@@ -1,7 +1,7 @@
 // Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MATH, PMGEN, DATAGEN, drillItem, drillTopics, guessItem, GUESS, GUESS_ORDER, scoreGuess, sigmaLevel } from "../js/gen.js";
+import { MATH, PMGEN, DATAGEN, SAASGEN, usd, drillItem, drillTopics, guessItem, GUESS, GUESS_ORDER, scoreGuess, sigmaLevel } from "../js/gen.js";
 import { rngFrom, parseNum, fmtBig, fmtIN, fmtIntl } from "../js/core.js";
 
 const BAD = /NaN|undefined|Infinity|null|\[object|\d\.\d{4,}/;
@@ -39,11 +39,18 @@ test("every data and analytics generator produces valid questions", () => {
   }
 });
 
+test("every B2B SaaS metrics generator produces valid questions", () => {
+  for (const [name, g] of Object.entries(SAASGEN)) {
+    const rng = rngFrom("saas-" + name);
+    for (let i = 0; i < 1500; i++) checkItem(g(rng), name);
+  }
+});
+
 test("drill topics cover every generator", () => {
-  for (const set of ["math", "pm", "data"]) {
+  for (const set of ["math", "pm", "data", "saas"]) {
     const topics = drillTopics(set);
     const all = Object.values(topics).flat();
-    const gens = { math: MATH, pm: PMGEN, data: DATAGEN }[set];
+    const gens = { math: MATH, pm: PMGEN, data: DATAGEN, saas: SAASGEN }[set];
     assert.deepEqual(new Set(all), new Set(Object.keys(gens)));
     for (const t of Object.keys(topics)) {
       const rng = rngFrom(set + t);
@@ -91,7 +98,7 @@ test("guesstimate templates produce finite, positive answers with steps", () => 
 });
 
 test("daily sets have months of different puzzles to walk through", () => {
-  assert.ok(Object.keys(GUESS).length >= 35);
+  assert.ok(Object.keys(GUESS).length >= 37);
   assert.deepEqual([...GUESS_ORDER].sort(), Object.keys(GUESS).sort(), "every type once in the rotation");
   const texts = new Set();
   for (const key of GUESS_ORDER) for (let i = 0; i < 40; i++) texts.add(guessItem(rngFrom(`${key}-${i}`), key).q);
@@ -135,5 +142,38 @@ test("data drills compute the right answers on known cases", () => {
     const h = DATAGEN.holdoutLift(rng);
     const [, N, sent, hold] = h.q.replace(/,/g, "").match(/went to (\d+) customers and (\d+)% paid on time against (\d+)%/).map(Number);
     assert.equal(h.opts[h.ans], fmtIN(Math.round(((sent - hold) / 100) * N), 0));
+  }
+});
+
+test("SaaS maths is right on known examples", () => {
+  assert.equal(usd(950), "$950");
+  assert.equal(usd(8333), "$8,333");
+  assert.equal(usd(22000), "$22K");
+  assert.equal(usd(150000), "$150K");
+  assert.equal(usd(48.4e6), "$48.4M");
+  assert.equal(usd(1.2e9), "$1.2B");
+  // the correct option always matches the worked answer in the last step
+  for (let i = 0; i < 300; i++) {
+    const rng = rngFrom("saas-known-" + i);
+    const n = SAASGEN.nrrCalc(rng);
+    const pct = n.steps.at(-1).match(/= (\d+)%\.$/)[1];
+    assert.equal(n.opts[n.ans], `${pct}%`);
+    const c = SAASGEN.churnCompound(rng);
+    const m = Number(c.q.match(/loses ([\d.]+)%/)[1]) / 100;
+    assert.equal(c.opts[c.ans], `${Math.round((1 - (1 - m) ** 12) * 100)}%`);
+    const b = SAASGEN.burnMultiple(rng);
+    assert.match(b.opts[b.ans], /^[\d.]+: (amazing|great|good|suspect|bad)$/);
+    const x = Number(b.opts[b.ans].split(":")[0]);
+    const grade = x < 1 ? "amazing" : x <= 1.5 ? "great" : x <= 2 ? "good" : x <= 3 ? "suspect" : "bad";
+    assert.ok(b.opts[b.ans].endsWith(grade));
+  }
+});
+
+test("SaaS puzzles give sensible answers", () => {
+  for (let i = 0; i < 200; i++) {
+    const m = guessItem(rngFrom("sm-" + i), "saasmarket");
+    assert.ok(m.money && m.ref >= 1e8 && m.ref <= 1e11, `market ₹${m.ref}`); // ₹10 crore to ₹10,000 crore
+    const r = guessItem(rngFrom("sr-" + i), "saasreps");
+    assert.ok(r.ref > 0 && r.ref < 60, `reps ${r.ref}`);
   }
 });

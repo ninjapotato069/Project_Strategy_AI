@@ -33,14 +33,19 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 UA = "ProjectStrategyAI/1.0 (+https://github.com/ninjapotato069/Project_Strategy_AI)"
 MARK = "psai-inbox"
 MAX_WORDS_PER_RUN = 30
-TRACKS = {"ai", "data", "consult", "pm", "soft", "mind"}
+TRACKS = {"ai", "data", "consult", "pm", "soft", "mind", "saas"}
 TRACK_NAMES = {"ai": "AI & Agentic", "data": "Data & Business Analysis", "consult": "Consulting", "pm": "PM, Lean & Six Sigma",
-               "soft": "Soft Skills", "mind": "Mental Strength"}
+               "soft": "Soft Skills", "mind": "Mental Strength", "saas": "B2B SaaS"}
 TRACK_ALIASES = {"auto": "auto", "any": "auto", "ai": "ai", "ai & agentic": "ai", "data": "data", "data & ba": "data",
                  "data & business analysis": "data", "consult": "consult", "consulting": "consult", "pm": "pm",
                  "pm, lean & six sigma": "pm", "soft": "soft", "soft skills": "soft", "mind": "mind",
-                 "mental strength": "mind", "mindset": "mind"}
+                 "mental strength": "mind", "mindset": "mind", "saas": "saas", "b2b saas": "saas"}
 TRACK_WORDS = {
+    # SaaS goes first so it wins ties with the broader data and consulting words
+    "saas": re.compile(r"\b(saas|software as a service|b2b|arr|mrr|net revenue retention|nrr|ndr|gross revenue retention|"
+                       r"churn|cac|ltv|go-to-market|gtm|product-led|plg|recurring revenue|subscriptions?|customer success|"
+                       r"usage-based|per-seat|seats|pipeline coverage|quota|upsell|cross-sell|soc ?2|multi-tenan\w*|rule of 40|"
+                       r"burn multiple|magic number|meddp?icc|unit economics)\b", re.I),
     "data": re.compile(r"\b(data|databases?|sql|analytics?|statistic\w*|business intelligence|dashboards?|warehous\w*|"
                        r"requirements?|business analys\w*|metrics?|kpis?|etl|pipelines?|visuali[sz]ation|spreadsheets?|reporting)\b", re.I),
     "ai": re.compile(r"\b(artificial intelligence|machine learning|neural|language models?|llms?|generative|ai|agents?|agentic|"
@@ -57,7 +62,7 @@ TRACK_WORDS = {
                           r"business models?|competitive|investments?)\b", re.I),
 }
 TRACK_HINT = {"data": "data analytics", "ai": "artificial intelligence", "pm": "project management", "consult": "business strategy",
-              "soft": "communication psychology", "mind": "psychology"}
+              "soft": "communication psychology", "mind": "psychology", "saas": "software as a service business"}
 STOP = {"the", "a", "an", "of", "and", "or", "in", "on", "for", "to", "with", "by"}
 HEADER = """<!-- Words dropped in the app (Today > Your words > Drop a word), turned into cards by scripts/inbox.py.
      Edit freely: improve a definition, move a card to another track, or delete an entry. -->
@@ -175,12 +180,12 @@ def infer_track(text: str) -> str:
 def card_from_claude(term: str, track: str, note: str, net, key: str, model: str) -> dict | None:
     """A card dict, None if Claude doesn't recognise the word. Raises on network errors."""
     prompt = (
-        "You write study cards for someone preparing for strategy-consulting, data and business analysis, programme "
-        f'management and AI interviews, and building their soft skills and mental strength.\nTerm: "{term}"\n'
+        "You write study cards for someone preparing for strategy-consulting, B2B SaaS, data and business analysis, "
+        f'programme management and AI interviews, and building their soft skills and mental strength.\nTerm: "{term}"\n'
         + (f'They heard it here: "{note}"\n' if note else "")
         + (f"Put it in this track: {track}\n" if track in TRACKS else "Choose the best track.\n")
         + "Return one JSON object with keys: term (the usual name, with a common acronym in parentheses if there is one), "
-        'track (one of "ai", "data", "consult", "pm", "soft", "mind"), def (what it is, at most 50 words of plain English), why (why it '
+        'track (one of "ai", "data", "consult", "pm", "soft", "mind", "saas"), def (what it is, at most 50 words of plain English), why (why it '
         "matters at work or in interviews, at most 35 words), ex (one concrete example, at most 35 words), aka (up to 4 "
         "other names), lvl (1 basic, 2 intermediate, 3 advanced). If you don't recognise the term or it's too ambiguous "
         'to define, return {"unknown": true}. Return only the JSON.'

@@ -12,7 +12,7 @@ Card keys:      aka, lvl, def, why, ex, f, rel, buzz, src, code
                 kind: qa marks an interview question (title = question) with
                 test (what's tested), def (how to answer), ex (model answer),
                 code, fu (follow-ups), story (make it yours)
-Inbox keys:     card keys plus track (ai|consult|pm|data|soft) and added (date);
+Inbox keys:     card keys plus track (ai|consult|pm|data|soft|mind|saas) and added (date);
                 content/inbox.md holds words dropped in the app (scripts/inbox.py).
                 Problems in inbox.md are warnings, never build failures.
 Case keys:      type, firm, lvl, time, prompt, clarify, structure, data,
@@ -52,6 +52,7 @@ TRACKS = {
     "data": {"name": "Data & Business Analysis", "files": ["data.md", "interview.md"]},
     "soft": {"name": "Soft Skills", "files": ["soft.md"]},
     "mind": {"name": "Mental Strength", "files": ["mind.md"]},
+    "saas": {"name": "B2B SaaS", "files": ["saas.md"]},
 }
 CARD_KEYS = {"aka", "lvl", "def", "why", "ex", "f", "rel", "buzz", "src", "code", "kind", "test", "fu", "story"}
 INBOX_KEYS = CARD_KEYS | {"track", "added"}

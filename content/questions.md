@@ -1,4 +1,4 @@
-<!-- Scenario questions. '# ' must be a track id: ai, consult, pm, data, soft, mind. 'ok' = correct answer, 'no' = wrong answers. -->
+<!-- Scenario questions. '# ' must be a track id: ai, consult, pm, data, soft, mind, saas. 'ok' = correct answer, 'no' = wrong answers. -->
 
 # ai
 
@@ -1441,3 +1441,335 @@ no: Made it less reactive
 no: Made no measurable difference
 no: Shut it down completely
 exp: Tired people are easier to rattle. Protecting sleep is the cheapest mental-strength tool there is.
+
+# saas
+
+## Q
+cat: SaaS fundamentals
+lvl: 1
+q: Why can a fast-growing SaaS company burn cash even when every customer is profitable over its lifetime?
+ok: Acquisition costs are paid up front while the margin arrives over months or years, so faster growth means more cash out today
+no: SaaS companies can't be profitable
+no: Subscription revenue is recognised before any cash arrives
+no: Hosting costs always exceed subscription revenue
+exp: The SaaS J-curve: each cohort is cash-negative until its gross margin repays CAC. Payback period tells you how deep and how long the dip is.
+
+## Q
+cat: SaaS fundamentals
+lvl: 2
+q: A point solution keeps losing deals to a platform vendor's bundle. What is the strongest response?
+ok: Integrate deeply with the platform and focus on the use cases where depth wins, proving measurably better outcomes
+no: Cut prices by 70% to match the bundle
+no: Build every module the platform offers within a year
+no: Stop selling to companies that use the platform
+exp: Bundles win on convenience and price. A point vendor survives by being clearly better where it matters and easy to run alongside the platform.
+
+## Q
+cat: Revenue & growth
+lvl: 1
+q: A customer signs a 3-year contract at $60K a year plus a one-time $20K implementation fee. How much ARR does it add?
+ok: $60K
+no: $80K
+no: $180K
+no: $200K
+exp: ARR counts the annual recurring value only. The setup fee is one-time, and the 3-year total ($180K, or $200K with the fee) is the contract value, not ARR.
+
+## Q
+cat: Revenue & growth
+lvl: 2
+q: Opening ARR is $20M. New customers add $5M, expansion $3M, downgrades cost $1M and churn $2M. What is net new ARR?
+ok: $5M
+no: $8M
+no: $25M
+no: $11M
+exp: Net new ARR = new + expansion − contraction − churn = 5 + 3 − 1 − 2 = $5M. Closing ARR is $25M, so growth is 25%.
+
+## Q
+cat: Revenue & growth
+lvl: 2
+q: An AI start-up announces "$50M ARR" based on last month's usage revenue × 12. What should you ask first?
+ok: How much is committed under contract versus variable usage, and how steady usage has been month to month
+no: Nothing: ARR is ARR however it's calculated
+no: How many employees it has
+no: Which cloud provider it uses
+exp: Run-rate revenue from usage can fall next month. Contracted ARR is more certain, so separate the two before comparing companies.
+
+## Q
+cat: Retention & churn
+lvl: 1
+q: Last year's customers had $10M of ARR. This year they have $10.8M, after $1.5M of expansion, $0.3M of downgrades and $0.4M of churn. What are NRR and GRR?
+ok: NRR 108%, GRR 93%
+no: NRR 115%, GRR 93%
+no: NRR 108%, GRR 85%
+no: NRR 93%, GRR 108%
+exp: NRR = (10 + 1.5 − 0.3 − 0.4) ÷ 10 = 108%. GRR ignores expansion: (10 − 0.3 − 0.4) ÷ 10 = 93%.
+
+## Q
+cat: Retention & churn
+lvl: 2
+q: A self-serve product loses 4% of its customers every month. Roughly what share does it lose over a year?
+ok: About 39%
+no: 48%
+no: About 25%
+no: 4%
+exp: Monthly churn compounds: 0.96^12 ≈ 0.61, so about 61% stay and 39% leave. Multiplying by 12 (48%) overstates it.
+
+## Q
+cat: Retention & churn
+lvl: 2
+q: NRR is still 110%, but GRR has fallen from 92% to 82%. What should worry you?
+ok: Losses are rising, and expansion from a few accounts is hiding them; growth will suffer once upsell slows
+no: Nothing: NRR above 100% means retention is healthy
+no: GRR doesn't matter to investors
+no: It shows that new-customer sales are slowing
+exp: NRR blends expansion with losses. GRR isolates the leak, and a 10-point drop means more customers are leaving or shrinking.
+
+## Q
+cat: Unit economics
+lvl: 1
+q: CAC is $9,000. A new customer pays $750 a month at an 80% gross margin. What is the CAC payback?
+ok: 15 months
+no: 12 months
+no: 9.6 months
+no: 20 months
+exp: Payback = CAC ÷ (MRR × gross margin) = 9,000 ÷ 600 = 15 months. Ignoring gross margin gives 12, which flatters the business.
+
+## Q
+cat: Unit economics
+lvl: 2
+q: ARPA is $400 a month, gross margin 75%, monthly churn 2.5% and CAC $6,000. What is the LTV:CAC ratio?
+ok: 2:1
+no: 2.7:1
+no: 4:1
+no: 1.5:1
+exp: LTV = 400 × 0.75 ÷ 0.025 = $12,000, so LTV:CAC = 12,000 ÷ 6,000 = 2. Leaving out gross margin gives 2.7, an easy mistake.
+
+## Q
+cat: Unit economics
+lvl: 2
+q: Your AI feature is popular, but heavy users cost more in inference than they pay. What is the best first move?
+ok: Add a usage allowance to each plan with credits or overage pricing above it, and route simple requests to cheaper models
+no: Remove the feature
+no: Raise the price of every plan by 50%
+no: Ignore it: gross margin doesn't matter while you're growing
+exp: Protect margin where the cost arises (heavy usage) without taxing light users, and cut the cost per request at the same time.
+
+## Q
+cat: Efficiency & profitability
+lvl: 1
+q: A SaaS company grows 25% a year with a free-cash-flow margin of 10%. Does it meet the Rule of 40?
+ok: No: it scores 35
+no: Yes: it scores 40
+no: Yes: growth above 20% is enough
+no: It can't be judged without EBITDA
+exp: Rule of 40 = growth + margin = 25 + 10 = 35. It needs faster growth or a fatter margin to pass.
+
+## Q
+cat: Efficiency & profitability
+lvl: 2
+q: A start-up burned $27M last year and added $12M of net new ARR. What is its burn multiple, and how does it rate?
+ok: 2.25: suspect, growth is costing too much cash
+no: 0.44: amazing
+no: 2.25: great
+no: 12: bad
+exp: Burn multiple = net burn ÷ net new ARR = 27 ÷ 12 = 2.25. On David Sacks's scale, 2–3 is suspect.
+
+## Q
+cat: Efficiency & profitability
+lvl: 2
+q: Last quarter's sales and marketing spend was $5M, and this quarter's net new ARR is $2M. What does the magic number suggest?
+ok: 0.4: fix sales efficiency before spending more
+no: 2.5: spend more on growth now
+no: 0.4: above benchmark, so spend more
+no: It can't be worked out without revenue
+exp: Magic number = 2 ÷ 5 = 0.4. Below about 0.5, extra sales spend buys too little ARR; fix efficiency first.
+
+## Q
+cat: Go-to-market
+lvl: 1
+q: Your quarterly new-ARR target is $3M and your win rate by value is 25%. Roughly how much qualified pipeline do you need?
+ok: $12M
+no: $3.75M
+no: $750K
+no: $6M
+exp: Pipeline needed ≈ target ÷ win rate = 3 ÷ 0.25 = $12M, which is 4× coverage, before any buffer for deals that slip.
+
+## Q
+cat: Go-to-market
+lvl: 1
+q: Which motion fits a $250K-a-year platform that holds core customer data and needs IT, security and procurement sign-off?
+ok: Sales-led, with solutions engineers and a structured evaluation
+no: Pure self-serve with a credit-card checkout
+no: Viral freemium
+no: Cloud marketplace listings only
+exp: High ACV, many stakeholders and compliance checks need people to guide the deal. Self-serve suits low prices and single users.
+
+## Q
+cat: Go-to-market
+lvl: 2
+q: A product-led tool sees 40 active users from one large bank, all on free plans. What should the team do?
+ok: Treat it as a product-qualified lead: a rep offers an enterprise plan covering SSO, admin controls and the security review
+no: Block free signups from that company's domain
+no: Wait for the bank to contact sales
+no: Email every user a discount code
+exp: Concentrated usage inside one company is the classic signal for product-led sales. Enterprise needs (SSO, controls, security) are what you sell.
+
+## Q
+cat: Go-to-market
+lvl: 2
+q: A deal has a keen champion, but nobody has met the budget holder and procurement hasn't started, two weeks before quarter end. What is the honest forecast call?
+ok: Take it out of commit: with no economic buyer and no paper process, the close date is at risk
+no: Commit it, because the champion says it will close
+no: Offer 40% off to pull it into this quarter
+no: Ask the champion to sign on the company's behalf
+exp: MEDDICC in action: deals stall on missing economic buyers and procurement steps. Forecast on evidence, not enthusiasm.
+
+## Q
+cat: Go-to-market
+lvl: 2
+q: An account executive's on-target earnings are $160K. Using a common rule of thumb, what annual quota would you expect?
+ok: $640K–$800K (4–5× OTE)
+no: $160K
+no: $320K
+no: $2M
+exp: Quotas are often set at about 4–5× on-target earnings, so sales pay stays a sensible share of the new ARR it brings in.
+
+## Q
+cat: Go-to-market
+lvl: 2
+q: Your reps are paid only on new bookings, and churn among first-year customers is rising. Which compensation change helps most?
+ok: Tie part of commission to customers staying (or to net retention), with clawbacks for early churn
+no: Raise commission rates on new bookings
+no: Remove quotas altogether
+no: Pay commission on billings instead of bookings
+exp: Paying only for new bookings rewards bad-fit deals. Linking pay to retention aligns reps with customers who stay.
+
+## Q
+cat: Pricing & packaging
+lvl: 1
+q: Which is the best value metric for a customer-messaging platform?
+ok: Messages or conversations handled, because both value and cost grow with them
+no: Number of admin users
+no: A flat fee per company, whatever its size
+no: Number of logins
+exp: A good value metric rises with the value the customer gets, is easy to predict, and keeps your margin intact as usage grows.
+
+## Q
+cat: Pricing & packaging
+lvl: 1
+q: You charge $50 a month or $500 a year. What discount does the annual plan give?
+ok: About 17% (two months free)
+no: 10%
+no: 20%
+no: 50%
+exp: Twelve months cost $600 on the monthly plan. 500 ÷ 600 ≈ 0.83, so the discount is about 16.7%.
+
+## Q
+cat: Pricing & packaging
+lvl: 2
+q: AI agents now resolve half your customers' support tickets, and customers are cutting agent seats at renewal. Which pricing change best protects revenue?
+ok: Move to a hybrid: a platform fee plus a price per AI resolution, so revenue follows the work done rather than headcount
+no: Raise the per-seat price on the remaining seats by 50%
+no: Stop customers from reducing seats
+no: Make the AI feature free to win market share
+exp: Seat compression breaks per-seat pricing when software does the work. Pricing on work done keeps revenue tied to value.
+
+## Q
+cat: Pricing & packaging
+lvl: 2
+q: A freemium product has 100,000 signups and a 1% free-to-paid rate. What is the best first lever?
+ok: Find the activation step that predicts paying and get more new users to it in their first week
+no: Buy more signups with paid ads
+no: Remove the free plan overnight
+no: Double the price
+exp: Conversion follows activation. Fixing the path to the aha moment lifts revenue without buying more traffic.
+
+## Q
+cat: Customer success
+lvl: 1
+q: A new enterprise customer has used 15% of its licensed seats after three months. What should customer success do?
+ok: Treat it as a churn risk: find the adoption blockers with the sponsor and run a dated onboarding plan for the inactive teams
+no: Wait until the renewal conversation
+no: Offer to cut the seat count straight away
+no: Pass it to the legal team
+exp: Low licence utilisation predicts downgrades and churn. Months before renewal is the time to fix adoption.
+
+## Q
+cat: Customer success
+lvl: 2
+q: Which signal best predicts that a B2B account won't renew?
+ok: A sustained drop in active usage, combined with the executive sponsor leaving
+no: One support ticket last month
+no: The customer asked about the product roadmap
+no: Invoices paid on time
+exp: Usage decline and losing the sponsor are among the strongest churn signals; a roadmap question often signals interest.
+
+## Q
+cat: Product & platform
+lvl: 1
+q: Your SLA promises 99.9% monthly uptime. Roughly how much downtime does that allow in a 30-day month?
+ok: About 43 minutes
+no: About 8.8 hours
+no: About 4 minutes
+no: About 3 hours
+exp: A 30-day month has 43,200 minutes; 0.1% of that is about 43 minutes. 8.8 hours is the allowance for a whole year.
+
+## Q
+cat: Product & platform
+lvl: 2
+q: An insurer will buy only if its data stays in India and it can audit your controls. What is the best response?
+ok: Offer an India cloud region, share your SOC 2 or ISO 27001 reports, and agree audit rights in the contract
+no: Tell them all clouds are the same
+no: Build a separate product just for them
+no: Ask them to waive the requirement
+exp: Regulated buyers in India need data residency, evidence of controls and audit rights. Standard answers shorten the cycle.
+
+## Q
+cat: Security & compliance
+lvl: 1
+q: A prospect asks for your SOC 2 Type II report. What does Type II show that Type I doesn't?
+ok: That the controls actually worked over a period, not just that they were well designed at one point in time
+no: That the company is ISO 27001 certified
+no: That it has never had a breach
+no: That the product complies with GDPR
+exp: Type I tests design at a point in time; Type II tests that the controls operated effectively over a period, typically 6–12 months.
+
+## Q
+cat: SaaS in India
+lvl: 2
+q: A company uses your SaaS to store its customers' personal data. Under India's DPDP Act, who is accountable, and what does that mean for you?
+ok: The company is the data fiduciary and stays accountable; you, as data processor, take on its duties by contract
+no: You become the data fiduciary
+no: Nobody, because the data sits in the cloud
+no: Only the cloud provider
+exp: The fiduciary decides why and how data is processed and remains responsible, so it passes security, breach and deletion duties to processors in the contract.
+
+## Q
+cat: SaaS in India
+lvl: 2
+q: You detect a ransomware attack on your production systems in India. Under CERT-In's 2022 directions, how quickly must you report it to CERT-In?
+ok: Within six hours of noticing it
+no: Within 72 hours
+no: Within 30 days
+no: Only if customer data was stolen
+exp: CERT-In's April 2022 directions set a six-hour reporting window. Seventy-two hours is the GDPR deadline for notifying a regulator.
+
+## Q
+cat: Finance & valuation
+lvl: 1
+q: A customer prepays $240K on 1 January for a 12-month subscription. How much deferred revenue remains at 31 March?
+ok: $180K
+no: $60K
+no: $240K
+no: $0
+exp: Three months have been earned ($60K of revenue), so nine months ($180K) remain as deferred revenue.
+
+## Q
+cat: Finance & valuation
+lvl: 2
+q: Two SaaS companies have $100M of ARR. A grows 35% with 118% NRR; B grows 12% with 96% NRR. Which statement is most accurate?
+ok: A should trade at a much higher ARR multiple, because it grows faster and its customer base compounds
+no: The same ARR means the same value
+no: B is worth more because it grows slowly and safely
+no: Multiples depend only on current profit
+exp: Growth and net retention are the biggest drivers of SaaS multiples. NRR above 100% means A grows even before winning new customers.

@@ -1,6 +1,6 @@
 /* Project Strategy AI: "case pad" design system.
    Squared paper, a 4-colour pen (blue = AI, green = Consulting, red = PM),
-   violet for Data, sepia ink for Soft skills, teal for Mental strength,
+   violet for Data, sepia ink for Soft skills, teal for Mental strength, magenta for B2B SaaS,
    a highlighter for your own marks, and handwriting only for scores. */
 
 @font-face { font-family: "Plex"; font-weight: 400; font-display: swap; src: url(../fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2");
@@ -35,6 +35,7 @@
   --violet: #7a3fb4;
   --sepia: #a3550a;
   --teal: #0e7490;
+  --magenta: #b5177a;
   --hl: #ffe45c;
   --hl-soft: rgba(255, 220, 70, 0.55);
   --on-pen: #ffffff;
@@ -61,6 +62,7 @@
   --violet: #c4a1ff;
   --sepia: #f3a95b;
   --teal: #5fcde4;
+  --magenta: #f08cc8;
   --hl: #f0d34a;
   --hl-soft: rgba(240, 211, 74, 0.28);
   --on-pen: #0e131a;
@@ -96,6 +98,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pen-data { --pen: var(--violet); }
 .pen-soft { --pen: var(--sepia); }
 .pen-mind { --pen: var(--teal); }
+.pen-saas { --pen: var(--magenta); }
 .pen-ink { --pen: var(--ink); }
 
 /* ---------- shell ---------- */

@@ -71,6 +71,31 @@ class BuildTest(unittest.TestCase):
         soft_cats = set(lib["tracks"]["soft"]["cats"])
         self.assertTrue(all(q["cat"] in soft_cats for q in lib["questions"] if q["track"] == "soft"), "quiz-by-category finds them")
 
+    def test_saas_track(self):
+        code, lib = self.build()
+        self.assertEqual(code, 0)
+        self.assertEqual(lib["tracks"]["saas"]["name"], "B2B SaaS")
+        saas = [c for c in lib["cards"] if c["track"] == "saas"]
+        learn = [c for c in saas if c.get("kind") != "qa"]
+        qa = [c for c in saas if c.get("kind") == "qa"]
+        self.assertGreaterEqual(len(learn), 100)
+        self.assertGreaterEqual(len(qa), 10)
+        self.assertTrue(all(c["cat"].startswith("Interview: ") for c in qa), "interview questions sit in their own categories")
+        self.assertTrue(all(c.get("test") and c.get("ex") for c in qa), "every interview question has a test and a model answer")
+        self.assertTrue(all(r.get("id") for c in saas for r in c.get("rel", [])), "related cards resolve")
+        terms = {c["term"].lower() for c in lib["cards"] if c["track"] != "saas"}
+        self.assertFalse([c["term"] for c in learn if c["term"].lower() in terms], "no card repeats another track's")
+        for term in ("Annual recurring revenue (ARR)", "Net revenue retention (NRR)", "CAC payback period", "Rule of 40",
+                     "Product-led growth (PLG)", "Usage-based pricing (UBP)", "SOC 2", "Data fiduciary and data processor (DPDP)"):
+            self.assertIn(term, {c["term"] for c in learn})
+        cats = set(lib["tracks"]["saas"]["cats"])
+        qs = [q for q in lib["questions"] if q["track"] == "saas"]
+        self.assertGreaterEqual(len(qs), 25)
+        self.assertTrue(all(q["cat"] in cats for q in qs), "quiz-by-category finds them")
+        bench = next(g for g in lib["numbers"] if g["field"] == "B2B SaaS benchmarks")
+        self.assertGreaterEqual(sum(1 for i in bench["items"] if "n" in i), 8)
+        self.assertTrue(all(i.get("src") or i.get("asof") or "note" in i for i in bench["items"]))
+
     def test_broken_guide_and_practice_fail_the_build(self):
         g = self.tmp / "content/guides.md"
         g.write_text(g.read_text() + "\n# Half-written guide\n\n## About\nfor: x\nblurb: y\nplay: z\n\n## Only step\ndo: something\n")

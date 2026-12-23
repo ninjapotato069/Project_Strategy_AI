@@ -705,6 +705,123 @@ unit: births a year
 src: UN World Population Prospects 2024
 note: About 62 million deaths a year.
 
+# B2B SaaS benchmarks
+
+## Private SaaS ARR growth
+v: About 20% (median, 2025)
+n: 20
+fmt: pct
+unit: median ARR growth, private B2B SaaS
+asof: 2025
+src: Benchmarkit 2026 SaaS benchmarks (338 companies)
+note: Down from 26% in 2024. SaaS Capital's 2026 survey found 22%.
+
+## Net revenue retention
+v: About 102% (median, private B2B SaaS, 2025)
+asof: 2025
+src: Benchmarkit 2026 SaaS benchmarks (230 companies)
+note: Top-quartile companies reach about 110%; public software sits at about 107–109% (Meritech, September 2026).
+
+## Gross revenue retention
+v: About 84% (median, 2025)
+n: 84
+fmt: pct
+unit: median gross revenue retention, private B2B SaaS
+asof: 2025
+src: Benchmarkit 2026 SaaS benchmarks (226 companies)
+note: Down from 88%. The KeyBanc–Sapphire survey puts it near 90%; SaaS Capital finds about 91%, and 95% for deals above $250K a year.
+
+## CAC payback
+v: About 16 months (median, 2025)
+n: 16
+max: 60
+fmt: num
+unit: months to earn back CAC (median B2B SaaS)
+asof: 2025
+src: Benchmarkit 2026 SaaS benchmarks (198 companies)
+note: About 11 months for deals under $5K a year and 22 months for $50K–$100K deals. It was 18 months in 2024.
+
+## Sales and marketing spend
+v: About 35% of revenue (median, 2025)
+n: 35
+fmt: pct
+unit: of revenue spent on sales and marketing
+asof: 2025
+src: Benchmarkit 2026 SaaS benchmarks (196 companies)
+note: Down from 37%. Listed SaaS companies range from under 20% to over 50%.
+
+## Free-to-paid conversion
+v: About 8% of signups pay within six months (median)
+n: 8
+fmt: pct
+unit: of signups paying within six months
+asof: January 2026
+src: ChartMogul and ProductLed survey of 200 B2B software products
+note: About 30% for free trials that ask for a card up front.
+
+## SaaS gross margin
+v: About 77% (median, public enterprise SaaS)
+n: 77
+fmt: pct
+unit: gross margin, public enterprise SaaS
+asof: 2026 projection
+src: PitchBook enterprise SaaS comp sheet
+note: Classic SaaS runs at 75–80%. Bessemer's 2025 benchmarks put AI "Supernovas" near 25% and "Shooting Stars" near 60%.
+
+## Public software ARR multiple
+v: About 4.5× ARR (median, November 2026)
+n: 4.5
+max: 40
+fmt: num
+unit: times ARR (median public software company)
+asof: November 2026
+src: Meritech Software Pulse, 6 November 2026
+note: The long-run median before the zero-interest-rate years was 8.7×. Only 12 public software companies traded above 10× forward revenue.
+
+## Rule of 40 pass rate
+v: About 6% of private software companies met it in 2025
+n: 6
+fmt: pct
+unit: of private software companies meeting the Rule of 40
+asof: 2025
+src: KeyBanc Capital Markets 2026 AI and software survey (81 companies)
+note: The median score was about 16. It's a small sample, so treat it as directional.
+
+## Time to $100M ARR
+v: About 7 years for top cloud companies; about 4 for AI "Shooting Stars"
+n: 7
+max: 20
+fmt: num
+unit: years for a top cloud company to reach $100M ARR
+asof: 2025
+src: Bessemer Venture Partners, State of AI 2025
+note: Bessemer's AI "Supernovas" averaged about $125M of ARR in their second year.
+
+## Indian SaaS ARR
+v: About $12–13 billion (2022); about a fifth earned in India
+n: 12.5e9
+fmt: usd
+unit: of ARR
+asof: 2022
+src: Bain & Company, India SaaS Report 2022
+note: Bain projected about $35 billion of ARR by 2027.
+
+## Burn multiple scale
+v: Under 1 amazing; 1–1.5 great; 1.5–2 good; 2–3 suspect; above 3 bad
+src: David Sacks, Craft Ventures (2020)
+note: Net burn ÷ net new ARR. ICONIQ's AI benchmarks put fast-growing companies above $100M ARR at about 0.3×.
+
+## Magic number rule of thumb
+v: Above about 0.75: invest more in sales and marketing; below 0.5: fix efficiency first
+note: Net new ARR in a quarter ÷ the previous quarter's sales and marketing spend.
+
+## Uptime and downtime
+v: 99.9% uptime ≈ 8.8 hours down a year; 99.99% ≈ 53 minutes
+n: 8.76
+fmt: num
+unit: hours of downtime a year at 99.9% uptime
+note: Over a 30-day month, 99.9% allows about 43 minutes.
+
 # Units and rules of thumb
 
 ## Lakh and crore
