@@ -102,6 +102,16 @@ class RefreshTest(unittest.TestCase):
         self.assertFalse([t for t in titles if "border" in t or "Pelican" in t], "broad feeds: only stories about AI")
         self.assertIn("Why AI agents still fail at simple jobs", titles)
 
+    def test_feeds_with_relative_links_or_only_an_id(self):
+        parse = load_refresh().parse_feed
+        atom = b"""<feed xmlns="http://www.w3.org/2005/Atom"><link href="https://x.example/"/>
+          <entry><title type="html">Relative &amp;amp; fine</title><link href="/2026/12/a"/><id>tag:x,2026:1</id><updated>2026-12-08T05:00:00Z</updated></entry>
+          <entry><title>Only an id</title><id>https://x.example/2026/12/b</id></entry>
+          <entry><title>No address at all</title><id>tag:x,2026:3</id></entry></feed>"""
+        got = parse(atom, "https://x.example/feed")
+        self.assertEqual([(r["title"], r["link"]) for r in got], [("Relative & fine", "https://x.example/2026/12/a"), ("Only an id", "https://x.example/2026/12/b")])
+        self.assertTrue(got[0]["ts"])
+
     def test_noise_is_left_out_without_losing_real_stories(self):
         noise = load_refresh().NOT_NEWS
         for t in ("Show HN: my weekend agent", "Stocks to buy today: five picks", "Gold, silver to remain volatile amid thin holiday trade",

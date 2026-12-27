@@ -184,14 +184,15 @@ def local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def parse_feed(raw: bytes) -> list[dict]:
-    """RSS 2.0, RSS 1.0/RDF and Atom -> [{title, link, ts, summary}]."""
+def parse_feed(raw: bytes, base: str = "") -> list[dict]:
+    """RSS 2.0, RSS 1.0/RDF and Atom -> [{title, link, ts, summary}]. `base` completes relative links."""
     root = ET.fromstring(raw)
     out = []
     for el in root.iter():
         if local(el.tag) not in ("item", "entry"):
             continue
         rec = {"title": "", "link": "", "ts": None, "summary": ""}
+        ident = ""
         for ch in el:
             name = local(ch.tag)
             if name == "title":
@@ -203,11 +204,14 @@ def parse_feed(raw: bytes) -> list[dict]:
                     rec["link"] = href
                 elif not href and (ch.text or "").strip():
                     rec["link"] = ch.text.strip()
+            elif name in ("guid", "id"):
+                ident = (ch.text or "").strip()
             elif name in ("pubDate", "published", "updated", "date") and rec["ts"] is None:
                 rec["ts"] = parse_date(ch.text)
             elif name in ("description", "summary", "content", "encoded") and not rec["summary"]:
                 rec["summary"] = strip_html("".join(ch.itertext()))[:400]
-        if rec["title"] and rec["link"].startswith("http"):
+        rec["link"] = urllib.parse.urljoin(base, rec["link"] or (ident if ident.startswith("http") else ""))
+        if rec["title"] and rec["link"].startswith("http") and rec["link"] != base:
             out.append(rec)
     return out
 
@@ -275,7 +279,7 @@ def collect(fetcher: Fetcher, now: float, ai_check) -> tuple[list[dict], list[di
     for name, url, weight, ai_only in RSS:
         key = "rss_" + re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") + ".xml"
         try:
-            recs = parse_feed(fetcher.get(url, key))
+            recs = parse_feed(fetcher.get(url, key), url)
         except Exception as e:  # noqa: BLE001
             sources.append({"name": name, "ok": False, "n": 0, "err": str(e)[:120]})
             continue
@@ -293,7 +297,7 @@ def collect(fetcher: Fetcher, now: float, ai_check) -> tuple[list[dict], list[di
     for name, url, weight in BIZ_RSS:
         key = "biz_" + re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") + ".xml"
         try:
-            recs = parse_feed(fetcher.get(url, key))
+            recs = parse_feed(fetcher.get(url, key), url)
         except Exception as e:  # noqa: BLE001
             sources.append({"name": name, "ok": False, "n": 0, "err": str(e)[:120], "l": "biz"})
             continue
@@ -304,7 +308,7 @@ def collect(fetcher: Fetcher, now: float, ai_check) -> tuple[list[dict], list[di
             items.append({"t": r["title"], "u": r["link"], "s": name, "ts": r["ts"] or now, "pop": 1.0, "w": weight,
                           "x": r["summary"][:300], "l": "biz"})
             n += 1
-        sources.append({"name": name, "ok": True, "n": n, "l": "biz"})
+        sources.append({"name": name, "ok": True, "n": n, "l": "biz", **({} if n else {"err": f"{len(recs)} entries read, none about business"})})
     return items, sources
 
 
