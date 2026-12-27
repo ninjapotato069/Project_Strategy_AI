@@ -295,7 +295,7 @@ def collect(fetcher: Fetcher, now: float, ai_check) -> tuple[list[dict], list[di
             if not ai_only and not ai_check(text):
                 continue
             items.append({"t": r["title"], "u": r["link"], "s": name, "ts": r["ts"] or now, "pop": 1.0, "w": weight,
-                          "x": r["summary"][:300]})
+                          "x": r["summary"][:300], **({} if r["ts"] else {"nd": 1})})
             n += 1
         sources.append({"name": name, "ok": True, "n": n})
 
@@ -312,7 +312,7 @@ def collect(fetcher: Fetcher, now: float, ai_check) -> tuple[list[dict], list[di
             if not BIZ_WORDS.search(f"{r['title']} {r['summary']}"):
                 continue
             items.append({"t": r["title"], "u": r["link"], "s": name, "ts": r["ts"] or now, "pop": 1.0, "w": weight,
-                          "x": r["summary"][:300], "l": "biz"})
+                          "x": r["summary"][:300], "l": "biz", **({} if r["ts"] else {"nd": 1})})
             n += 1
         sources.append({"name": name, "ok": True, "n": n, "l": "biz", **({} if n else {"err": f"{len(recs)} entries read, none about business"})})
     return items, sources
@@ -373,7 +373,8 @@ def tag_item(it: dict, matchers) -> None:
 
 
 def score(it: dict, now: float) -> float:
-    age_h = max(0.0, (now - float(it["ts"])) / 3600)
+    # "nd": the feed gives no date, so its time is only when we first saw it; rank it like something from two days ago
+    age_h = max(48.0 if it.get("nd") else 0.0, (now - float(it["ts"])) / 3600)
     return (1.0 + min(it.get("pop") or 0, 3.0)) * it.get("w", 1.0) * (0.5 ** (age_h / 24))
 
 
@@ -404,7 +405,7 @@ def choose_news(items: list[dict], now: float, ai_check) -> list[dict]:
                 continue
             per[best["s"]] = per.get(best["s"], 0) + 1
             chosen.append((best, w))
-        out += [{k: it[k] for k in ("h", "t", "u", "s", "terms", "models", "orgs")} | {"ts": int(float(it["ts"])), "l": lane} for it, _ in chosen]
+        out += [{k: it[k] for k in ("h", "t", "u", "s", "terms", "models", "orgs")} | {"ts": int(float(it["ts"])), "l": lane} | ({"nd": 1} if it.get("nd") else {}) for it, _ in chosen]
     return out
 
 
@@ -627,6 +628,8 @@ def main() -> int:
             if prev is not None:
                 it["ts"] = min(float(prev["ts"]), float(it["ts"]))
             by_key[k] = it
+        elif it.get("nd"):
+            prev["nd"] = 1
     items = [it for it in by_key.values() if now - float(it["ts"]) < 14 * 86400 and float(it["ts"]) <= now + 3600]
     items.sort(key=lambda it: -float(it["ts"]))
     items = items[:1200]
@@ -684,7 +687,7 @@ def main() -> int:
         "sources": sources,
     }
     write_json(data / "feed.json", feed)
-    write_json(data / "news_archive.json", {"items": [{k: it.get(k) for k in ("h", "t", "u", "s", "ts", "pop", "w", "x")} | ({"l": it["l"]} if it.get("l") else {}) for it in items]})
+    write_json(data / "news_archive.json", {"items": [{k: it.get(k) for k in ("h", "t", "u", "s", "ts", "pop", "w", "x")} | {k: it[k] for k in ("l", "nd") if it.get(k)} for it in items]})
     write_json(data / "state.json", state)
     write_json(data / "auto_terms.json", auto)
     ok = sum(1 for s in sources if s["ok"] and s["n"])

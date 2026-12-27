@@ -103,6 +103,23 @@ class RefreshTest(unittest.TestCase):
         self.assertFalse([t for t in titles if "border" in t or "Pelican" in t], "broad feeds: only stories about AI")
         self.assertIn("Why AI agents still fail at simple jobs", titles)
 
+    def test_articles_without_a_date_never_pass_for_new(self):
+        refresh = load_refresh()
+        class Feeds:
+            fixtures = None
+            def get(self, url, key):
+                if key == "biz_mckinsey.xml":
+                    return b'<rss version="2.0"><channel><item><title>Economic conditions outlook for company leaders</title><link>https://m.example/a</link></item></channel></rss>'
+                if key == "biz_mint_companies.xml":
+                    return b'<rss version="2.0"><channel><item><title>Bank plans a share sale to fund growth</title><link>https://n.example/b</link><pubDate>Mon, 07 Dec 2026 07:07:00 GMT</pubDate></item></channel></rss>'
+                raise OSError("offline")
+        items, _ = refresh.collect(Feeds(), NOW, refresh.is_ai)
+        self.assertEqual({it["s"]: it.get("nd") for it in items}, {"McKinsey": 1, "Mint Companies": None})
+        for it in items:
+            it["h"] = it["s"]; it["terms"] = it["models"] = it["orgs"] = []
+        news = refresh.choose_news(items, NOW, refresh.is_ai)
+        self.assertEqual([(n["s"], n.get("nd")) for n in news], [("Mint Companies", None), ("McKinsey", 1)], "yesterday's dated story comes first")
+
     def test_compressed_feeds_are_unpacked(self):
         refresh = load_refresh()
         xml = b'<rss version="2.0"><channel><item><title>T</title><link>https://x.example/a</link></item></channel></rss>'

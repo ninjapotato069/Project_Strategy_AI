@@ -427,7 +427,7 @@ function newsRow(n) {
     .map((c) => `<a class="chip ${PEN[c.track]}" href="#/card/${enc(c.id)}">${esc(shortTerm(c.term))}</a>`).join("");
   return `<li class="row pen-ai${read ? " read" : ""}">
     <a class="row-t" href="${esc(safeUrl(n.u))}" target="_blank" rel="noopener" data-news="${esc(n.h)}">${esc(n.t)}</a>
-    <div class="row-m">${esc(n.s)}, ${timeAgo(n.ts)}</div>
+    <div class="row-m">${esc(n.s)}${n.nd ? "" : `, ${timeAgo(n.ts)}`}</div>
     ${chips ? `<div class="chips" style="margin-top:7px">${chips}</div>` : ""}
   </li>`;
 }
