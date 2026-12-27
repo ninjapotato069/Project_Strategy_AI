@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import email.utils
+import gzip
 import hashlib
 import html
 import json
@@ -158,7 +159,12 @@ class Fetcher:
             return p.read_bytes()
         req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
         with urllib.request.urlopen(req, timeout=20) as r:
-            return r.read(3_000_000)
+            return unzip(r.read(3_000_000))
+
+
+def unzip(raw: bytes) -> bytes:
+    """Some servers send a compressed copy from their cache even when it wasn't asked for."""
+    return gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw
 
 
 def strip_html(text: str) -> str:

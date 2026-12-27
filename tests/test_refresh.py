@@ -1,6 +1,7 @@
 """Offline tests for the content build and the 4x-daily refresh.
 Run: python3 -m unittest discover -s tests -p 'test_*.py'
 """
+import gzip
 import importlib.util
 import io
 import json
@@ -101,6 +102,12 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual(sum("Claude model" in t for t in titles), 1, "one headline per story")
         self.assertFalse([t for t in titles if "border" in t or "Pelican" in t], "broad feeds: only stories about AI")
         self.assertIn("Why AI agents still fail at simple jobs", titles)
+
+    def test_compressed_feeds_are_unpacked(self):
+        refresh = load_refresh()
+        xml = b'<rss version="2.0"><channel><item><title>T</title><link>https://x.example/a</link></item></channel></rss>'
+        self.assertEqual(len(refresh.parse_feed(refresh.unzip(gzip.compress(xml)))), 1)
+        self.assertEqual(refresh.unzip(xml), xml)
 
     def test_feeds_with_relative_links_or_only_an_id(self):
         parse = load_refresh().parse_feed
