@@ -380,6 +380,13 @@ hr.rule { border: 0; border-top: 1px solid var(--rule); margin: 18px 0; }
 .updbar .btn.ghost { color: inherit; border-color: color-mix(in srgb, currentColor 40%, transparent); }
 body.has-updbar main { padding-bottom: calc(96px + var(--updbar-h, 90px) + env(safe-area-inset-bottom)); }
 body.has-updbar .toast { bottom: calc(76px + var(--updbar-h, 90px) + env(safe-area-inset-bottom)); }
+.row-t .small { flex: none; white-space: nowrap; }
+.bar-h > span:last-child { flex: none; white-space: nowrap; }
+/* expandable rows: one chevron at the end of the line instead of the browser's triangle on a line of its own */
+.bars details > summary { list-style: none; cursor: pointer; position: relative; padding-right: 22px; }
+.bars details > summary::-webkit-details-marker { display: none; }
+.bars details > summary::after { content: ""; position: absolute; right: 4px; top: 9px; width: 7px; height: 7px; border: solid var(--ink-3); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.bars details[open] > summary::after { top: 13px; transform: rotate(225deg); }
 details.bk { margin-top: 12px; }
 details.bk > summary { cursor: pointer; font-weight: 600; font-size: 15px; padding: 6px 0; }
 .bk-row { display: flex; align-items: center; gap: 10px; }

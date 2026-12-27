@@ -369,6 +369,11 @@ def build_guesses() -> list[dict]:
     return out
 
 
+def stands_out(ok: str, no: list[str]) -> bool:
+    """True if you could spot the right answer by its length alone, without knowing anything."""
+    return len(ok) > 24 and len(ok) > 1.15 * max(len(n) for n in no)
+
+
 def build_questions(track_ids: set[str]) -> list[dict]:
     out = []
     seen: set[str] = set()
@@ -381,6 +386,8 @@ def build_questions(track_ids: set[str]) -> list[dict]:
         if not f.get("q") or not f.get("ok") or len(f.get("no", [])) < 2:
             errors.append(f"{where}: question needs q, ok and at least two no")
             continue
+        if stands_out(f["ok"], f["no"]):
+            errors.append(f"{where}: the right answer is noticeably longer than every wrong one, so it gives itself away")
         qid = "q:" + track + ":" + hashlib.sha1(f["q"].encode()).hexdigest()[:8]
         if qid in seen:
             errors.append(f"{where}: duplicate question")

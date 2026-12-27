@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write new practice material every day, so daily sets keep getting questions you haven't seen.
 
-Once a day (by Indian time), when ANTHROPIC_API_KEY is set, this asks Claude for four new scenario questions (the six
+Once a day (by Indian time), when ANTHROPIC_API_KEY is set, this asks Claude for four new scenario questions (the
 tracks take turns) and one new guesstimate puzzle, checks each one, and appends them with today's date to
 content/fresh_questions.md and content/fresh_puzzles.md. The app puts them first in your next daily set, and the
 puzzles also appear under Consulting > Guesstimates > Daily puzzles.
@@ -11,7 +11,7 @@ Anything that fails a check is dropped, and if the new text would break the cont
 so nothing here can fail the refresh.
 
 Usage: python3 scripts/fresh.py [--root DIR] [--now UNIX_SECONDS]
-Env:   ANTHROPIC_API_KEY; FRESH_MODEL (optional, default claude-sonnet-5-5)
+Env:   ANTHROPIC_API_KEY; FRESH_MODEL (optional, default claude-sonnet-5-6)
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ import pathlib
 import re
 import time
 
-from inbox import log, one_line
+from inbox import claude_body, claude_text, log, one_line
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TZ = dt.timezone(dt.timedelta(hours=5, minutes=30))  # the app's day turns over at midnight in India
@@ -58,6 +58,11 @@ def line(value, limit: int) -> str:
     return one_line(str(value or ""), limit).lstrip("#").strip()
 
 
+def stands_out(ok: str, no: list[str]) -> bool:
+    import build_content as bc
+    return bc.stands_out(ok, no)
+
+
 def clean_questions(raw, wanted: list[str], cats: dict[str, list[str]], existing: set[str]) -> list[dict]:
     out, used = [], set()
     for q in raw if isinstance(raw, list) else []:
@@ -73,6 +78,8 @@ def clean_questions(raw, wanted: list[str], cats: dict[str, list[str]], existing
             if x and x.lower() != ok.lower() and x.lower() not in (n.lower() for n in no):
                 no.append(x)
         if len(text) < 20 or not ok or len(no) < 3 or not exp or norm(text) in existing:
+            continue
+        if stands_out(ok, no[:3]):  # a right answer you can spot by its length teaches nothing
             continue
         options = {c.lower(): c for c in cats.get(track, [])}
         cat = options.get(str(q.get("cat", "")).strip().lower()) or (cats.get(track) or [""])[0]
@@ -148,7 +155,7 @@ def append_safely(root: pathlib.Path, additions: dict[str, str]) -> bool:
     return True
 
 
-def run(root: pathlib.Path, net, now: float, key: str = "", model: str = "claude-sonnet-5-5") -> dict:
+def run(root: pathlib.Path, net, now: float, key: str = "", model: str = "claude-sonnet-5-6") -> dict:
     day = today(now)
     if not key:
         log("fresh: no ANTHROPIC_API_KEY, so daily sets use the built-in questions and puzzle generator")
@@ -179,9 +186,10 @@ def run(root: pathlib.Path, net, now: float, key: str = "", model: str = "claude
         f"Write {len(wanted)} new multiple-choice scenario questions, one for each of these tracks:\n"
         + "".join(f'- {t} ({names[t]}). Use one of these categories: {"; ".join(cats[t])}\n' for t in wanted)
         + "\nEach question puts the reader in a realistic work situation and tests judgment or understanding, not "
-        "trivia, dates or news facts. Exactly one option is right; the three wrong options are plausible mistakes. Keep "
-        "options under 25 words and plain-spoken. The explanation says in one or two sentences why the right answer is "
-        "right.\n\nAlso write one new guesstimate puzzle, set in India unless it's naturally global, with a clear "
+        "trivia, dates or news facts. Exactly one option is right; each wrong option is a mistake a smart person would "
+        "make, never a silly one. Write all four options in the same style and at about the same length (8 to 14 words "
+        "each): the right one must not be the longest, the most detailed or the only careful one. The explanation says in "
+        "two or three sentences why the right answer is right and why the most tempting wrong one isn't.\n\nAlso write one new guesstimate puzzle, set in India unless it's naturally global, with a clear "
         "driver tree: numbered steps that state each assumption, a single reference number, a sanity check and a tip.\n"
         + (("\nFor topical ideas only (state nothing about these beyond what's written):\n"
             + "".join(f"- {h}\n" for h in headlines)) if headlines else "")
@@ -194,11 +202,9 @@ def run(root: pathlib.Path, net, now: float, key: str = "", model: str = "claude
         'number, e.g. 12 lakh or 3.5 crore", "approach": "1. ...\\n2. ...\\n3. ...", "check": "...", "tips": "..."}}'
     )
     try:
-        resp = net.post_json("https://api.anthropic.com/v1/messages",
-                             {"model": model, "max_tokens": 3000, "messages": [{"role": "user", "content": prompt}]},
+        resp = net.post_json("https://api.anthropic.com/v1/messages", claude_body(model, prompt, 16000, "medium"),
                              {"x-api-key": key, "anthropic-version": "2023-06-01"})
-        text = "".join(b.get("text", "") for b in resp.get("content", []) if b.get("type") == "text")
-        data = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
+        data = json.loads(re.search(r"\{.*\}", claude_text(resp), re.S).group(0))
     except Exception as e:  # noqa: BLE001  never break the refresh; try again next run
         log(f"fresh: couldn't get today's questions ({str(e)[:160]})")
         return {"status": "error"}
@@ -222,7 +228,7 @@ def main() -> int:
     try:
         from thoughts import ClaudeNet
         run(args.root, ClaudeNet(), args.now or time.time(), os.environ.get("ANTHROPIC_API_KEY", "").strip(),
-            os.environ.get("FRESH_MODEL", "").strip() or "claude-sonnet-5-5")
+            os.environ.get("FRESH_MODEL", "").strip() or "claude-sonnet-5-6")
     except Exception as e:  # noqa: BLE001
         log(f"fresh: skipped after an error: {str(e)[:200]}")
     return 0

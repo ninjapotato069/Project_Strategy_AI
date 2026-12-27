@@ -23,7 +23,7 @@ A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, *
 | Mental Strength | 60 techniques in 7 categories: pressure control, thought control, military mindset, the Stoic toolkit, field awareness, pressure-proofing (spotting manipulation and holding your ground), and learning like an expert. Each names the study or source behind it |
 | B2B SaaS | 116 cards in 12 categories: SaaS fundamentals, revenue and growth (ARR, bridges, bookings vs billings), retention and churn (NRR, GRR), unit economics (CAC payback, LTV:CAC, AI gross margin), efficiency (Rule of 40, magic number, burn multiple), go-to-market (PLG, sales-led, MEDDICC, pipeline), pricing for the AI era (usage, credits, hybrid), customer success, product and platform, security and compliance (SOC 2, ISO 27001, DPDP), finance and valuation, and SaaS in India. Plus 13 interview questions with model answers and 14 sourced benchmarks |
 
-Plus 176 scenario questions, a daily set (below), and practice that never runs out:
+Plus 268 scenario questions whose four options are about the same length, so you can't pass by picking the longest (the build rejects one that gives itself away), a daily set (below), and practice that never runs out:
 
 - **Case maths sprints:** 13 generators (percentages, CAGR, breakeven, payback, perpetuity, elasticity, unit conversions)
 - **PM and Six Sigma formula sprints:** 16 generators (EVM, PERT, critical path, takt, Little's Law, OEE, DPMO, Cpk, RTY, FMEA, EMV, velocity)

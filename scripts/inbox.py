@@ -90,6 +90,22 @@ def first_sentences(text: str, n: int = 2, limit: int = 420) -> str:
 
 
 # ------------------------------------------------------------------ network
+def claude_body(model: str, prompt: str, max_tokens: int, effort: str = "low") -> dict:
+    """A Messages API request. From Claude 5 on, thinking is part of the answer: it counts towards max_tokens, so leave
+    room for it, and effort (not a thinking switch) sets how much there is. Older models reject the effort setting."""
+    body = {"model": model, "max_tokens": max_tokens, "messages": [{"role": "user", "content": prompt}]}
+    if re.search(r"claude-[a-z]+-(?:[5-9]|\d{2})(?:-|$)", model):
+        body["output_config"] = {"effort": effort}
+    return body
+
+
+def claude_text(resp: dict) -> str:
+    """The written answer, without thinking blocks. An answer that was cut off or declined is an error, not a result."""
+    if resp.get("stop_reason") in ("max_tokens", "refusal", "model_context_window_exceeded"):
+        raise ValueError(f"Claude stopped early ({resp['stop_reason']})")
+    return "".join(b.get("text", "") for b in resp.get("content", []) if b.get("type") == "text")
+
+
 class Net:
     """Plain HTTP for Wikipedia, Hacker News and Claude. Tests swap in a fake with the same methods."""
 
@@ -190,10 +206,9 @@ def card_from_claude(term: str, track: str, note: str, net, key: str, model: str
         "other names), lvl (1 basic, 2 intermediate, 3 advanced). If you don't recognise the term or it's too ambiguous "
         'to define, return {"unknown": true}. Return only the JSON.'
     )
-    resp = net.post_json("https://api.anthropic.com/v1/messages",
-                         {"model": model, "max_tokens": 600, "messages": [{"role": "user", "content": prompt}]},
+    resp = net.post_json("https://api.anthropic.com/v1/messages", claude_body(model, prompt, 3000),
                          {"x-api-key": key, "anthropic-version": "2023-06-01"})
-    text = "".join(b.get("text", "") for b in resp.get("content", []) if b.get("type") == "text")
+    text = claude_text(resp)
     m = re.search(r"\{.*\}", text, re.S)
     obj = json.loads(m.group(0)) if m else {}
     if not isinstance(obj, dict) or obj.get("unknown") or not isinstance(obj.get("def"), str) or not obj["def"].strip():

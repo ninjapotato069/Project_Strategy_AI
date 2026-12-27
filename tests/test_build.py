@@ -71,6 +71,20 @@ class BuildTest(unittest.TestCase):
         soft_cats = set(lib["tracks"]["soft"]["cats"])
         self.assertTrue(all(q["cat"] in soft_cats for q in lib["questions"] if q["track"] == "soft"), "quiz-by-category finds them")
 
+    def test_right_answers_cant_be_guessed_by_length(self):
+        """Picking the longest option used to score 81% on this bank. By chance it would be 25%."""
+        code, lib = self.build()
+        self.assertEqual(code, 0)
+        qs = lib["questions"]
+        self.assertGreaterEqual(len(qs), 260)
+        longest = [q for q in qs if len(q["ok"]) > max(map(len, q["no"]))]
+        self.assertLess(len(longest) / len(qs), 0.40, "the right answer is the longest option too often")
+        shortest = [q for q in qs if len(q["ok"]) < min(map(len, q["no"]))]
+        self.assertLess(len(shortest) / len(qs), 0.40, "and it shouldn't be the shortest too often either")
+        for q in qs:
+            self.assertEqual(len({o.lower() for o in [q["ok"], *q["no"]]}), 1 + len(q["no"]), q["q"])
+            self.assertTrue(q["exp"], q["q"])
+
     def test_saas_track(self):
         code, lib = self.build()
         self.assertEqual(code, 0)

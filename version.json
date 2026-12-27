@@ -1,10 +1,10 @@
 {
-  "version": "1.7.0",
-  "released": "2026-12-24",
+  "version": "1.8.0",
+  "released": "2026-12-28",
   "notes": [
-    "New B2B SaaS track under Consulting: 116 cards on metrics, go-to-market, pricing, customer success and SaaS in India",
-    "13 SaaS interview questions with model answers, 33 scenario questions and a SaaS metrics sprint",
-    "Benchmarks to quote, with sources: growth, NRR, CAC payback, margins and multiples, plus two SaaS puzzles"
+    "Fairer quizzes: 149 questions rewritten so you can't pass by picking the longest answer",
+    "92 new scenario questions, including firm formats and fit, energy, AI economics and SaaS",
+    "Tidier lists and buttons on small phones, and Claude 5.6 behind the optional daily writing"
   ],
   "android": {
     "versionCode": 1,

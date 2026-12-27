@@ -371,11 +371,12 @@ def define_with_claude(terms: list[dict], cache: dict) -> int:
         "is), why (at most 30 words, why it matters for business or interviews). If a term is not a real AI or technology "
         "concept (for example a stray acronym or a person's initials), set def to null. Return only the JSON array.\n\n" + listing
     )
-    body = json.dumps({"model": model, "max_tokens": 1500, "messages": [{"role": "user", "content": prompt}]}).encode()
+    # leave room for thinking: from Claude 5 on it counts towards max_tokens
+    body = json.dumps({"model": model, "max_tokens": 6000, "messages": [{"role": "user", "content": prompt}]}).encode()
     req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, method="POST", headers={
         "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json", "User-Agent": UA})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=120) as r:
             resp = json.loads(r.read())
         text = "".join(b.get("text", "") for b in resp.get("content", []) if b.get("type") == "text")
         arr = json.loads(re.search(r"\[.*\]", text, re.S).group(0))

@@ -1637,7 +1637,7 @@ function mindSection() {
       <div class="spread"><span class="kicker">${st.finished ? "All days done" : `Day ${st.next} of ${P.days.length}`}</span><span class="small">${st.count} done</span></div>
       ${body}
       <div class="btnrow">${d && !st.doneToday ? `<a class="btn pen sm" href="#/mind/day/${d.n}">Start day ${d.n}</a>` : `<a class="btn ghost pen sm" href="#/mind/tools">Open the tools</a>`}
-        <a class="btn ghost pen sm" href="#/breathe/box/2">Breathe for 2 minutes</a></div>
+        <a class="btn ghost pen sm" href="#/breathe/box/2">Breathe, 2 min</a></div>
     </section>`;
 }
 

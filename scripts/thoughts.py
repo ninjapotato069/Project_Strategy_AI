@@ -17,7 +17,7 @@ breakdown is used). Nothing here can fail the refresh: errors are logged and the
 
 Usage: python3 scripts/thoughts.py [--root DIR] [--now UNIX_SECONDS]
 Env:   GITHUB_TOKEN and GITHUB_REPOSITORY (set by Actions); THOUGHTS_KEY;
-       ANTHROPIC_API_KEY and THOUGHTS_MODEL (optional, default claude-sonnet-5-5)
+       ANTHROPIC_API_KEY and THOUGHTS_MODEL (optional, default claude-sonnet-5-6)
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ import time
 import urllib.error
 import urllib.request
 
-from inbox import UA, GitHub, Net, log, one_line
+from inbox import UA, GitHub, Net, claude_body, claude_text, log, one_line
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MARK = "psai-thought"
@@ -425,10 +425,9 @@ def insight_from_claude(text: str, mode: str, lib: dict, net, key: str, model: s
         "ask: 1 to 3 questions to ask themselves or someone else\n"
         f"cards: up to 4 names, copied exactly, from this list of techniques and concepts in their app: {terms}"
     )
-    resp = net.post_json("https://api.anthropic.com/v1/messages",
-                         {"model": model, "max_tokens": 1800, "messages": [{"role": "user", "content": prompt}]},
+    resp = net.post_json("https://api.anthropic.com/v1/messages", claude_body(model, prompt, 12000, "medium"),
                          {"x-api-key": key, "anthropic-version": "2023-06-01"})
-    out = "".join(b.get("text", "") for b in resp.get("content", []) if b.get("type") == "text")
+    out = claude_text(resp)
     m = re.search(r"\{.*\}", out, re.S)
     if not m:
         raise ValueError("no JSON in Claude's answer")
@@ -441,7 +440,7 @@ class ClaudeNet(Net):
     def post_json(self, url: str, payload: dict, headers: dict) -> dict:
         req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST",
                                      headers={"User-Agent": UA, "content-type": "application/json", **headers})
-        with urllib.request.urlopen(req, timeout=150) as r:
+        with urllib.request.urlopen(req, timeout=300) as r:
             return json.loads(r.read())
 
 
@@ -560,7 +559,7 @@ def main() -> int:
     if not token or not repo:
         log("thoughts: GITHUB_TOKEN or GITHUB_REPOSITORY not set; skipping")
         return 0
-    model = os.environ.get("THOUGHTS_MODEL", "").strip() or "claude-sonnet-5-5"
+    model = os.environ.get("THOUGHTS_MODEL", "").strip() or "claude-sonnet-5-6"
     try:
         run(args.root, GitHub(token, repo), ClaudeNet(), args.now or time.time(), os.environ.get("THOUGHTS_KEY", "").strip(),
             os.environ.get("ANTHROPIC_API_KEY", "").strip(), model)

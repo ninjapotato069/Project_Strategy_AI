@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import build_content  # noqa: E402
 import fresh  # noqa: E402
+import inbox  # noqa: E402
 
 NOW = 1797151800  # 13 Dec 2026, 14:20 in India
 DAY = fresh.today(NOW)
@@ -32,7 +33,7 @@ class FakeClaude:
 
 def question(track, q, cat="whatever"):
     return {"track": track, "cat": cat, "lvl": 2, "q": q, "ok": "The right call, for a clear reason",
-            "no": ["A tempting mistake", "Another plausible slip", "A third wrong idea"], "exp": "Because it fits the situation."}
+            "no": ["A tempting mistake, made in a hurry", "Another slip, for a good reason", "A third idea that sounds clever"], "exp": "Because it fits the situation."}
 
 
 PUZZLE = {"title": "How many bicycles are sold in Pune each year?", "lvl": 2, "type": "Demand side, population",
@@ -85,6 +86,7 @@ class FreshTest(unittest.TestCase):
         self.assertEqual(out, {"status": "added", "questions": 4, "puzzle": True})
         prompt = net.calls[0]["messages"][0]["content"]
         self.assertEqual(net.calls[0]["model"], "claude-test")
+        self.assertNotIn("output_config", net.calls[0], "only sent to models that know it")
         for t in self.wanted:
             self.assertIn(f"- {t} (", prompt)
         self.assertIn("A lab ships a faster model", prompt)
@@ -100,6 +102,26 @@ class FreshTest(unittest.TestCase):
         self.assertIn("Households: 19 lakh", g["approach"], "a line that looks like a key is defused")
         self.assertEqual(fresh.run(self.tmp, net, NOW + 3600, "sk-test")["status"], "done-today")
         self.assertEqual(len(net.calls), 1, "once a day")
+
+    def test_requests_fit_current_models(self):
+        """Claude 5 models think inside max_tokens and return thinking blocks first; cut-off answers aren't used."""
+        body = inbox.claude_body("claude-sonnet-5-6", "Hi", 16000, "medium")
+        self.assertEqual(body["output_config"], {"effort": "medium"})
+        self.assertFalse({"thinking", "temperature", "top_p", "top_k"} & set(body), "5.6 rejects these")
+        self.assertEqual([m["role"] for m in body["messages"]], ["user"], "no prefill")
+        self.assertNotIn("output_config", inbox.claude_body("claude-haiku-4-5", "Hi", 100))
+        thinking = {"stop_reason": "end_turn", "content": [{"type": "thinking", "thinking": "{"}, {"type": "text", "text": "{}"}]}
+        self.assertEqual(inbox.claude_text(thinking), "{}")
+        for stop in ("max_tokens", "refusal"):
+            with self.assertRaises(ValueError):
+                inbox.claude_text({"stop_reason": stop, "content": [{"type": "text", "text": "{}"}]})
+
+    def test_a_right_answer_that_stands_out_is_dropped(self):
+        a = self.answer()
+        a["questions"][0]["ok"] = "A long, careful and very complete answer that mentions every condition, exception and next step"
+        a["questions"][0]["no"] = ["Do nothing", "Panic", "Ask someone else"]
+        out = fresh.run(self.tmp, FakeClaude(a), NOW, "sk-test")
+        self.assertEqual(out["questions"], 3)
 
     def test_bad_items_are_dropped(self):
         a = self.answer()

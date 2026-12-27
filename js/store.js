@@ -720,7 +720,7 @@ export const BADGES = [
   { id: "streak7", name: "Full week", desc: "Reach a 7-day streak", test: (s) => s.streak.best >= 7 },
   { id: "streak30", name: "Habit formed", desc: "Reach a 30-day streak", test: (s) => s.streak.best >= 30 },
   { id: "daily5", name: "Daily regular", desc: "Finish 5 daily sets", test: (s) => Math.max(Object.keys(s.daily).length, setsDone(s)) >= 5 },
-  { id: "sets30", name: "Habit formed", desc: "Finish 30 daily sets", test: (s) => setsDone(s) >= 30 },
+  { id: "sets30", name: "Thirty sets in", desc: "Finish 30 daily sets", test: (s) => setsDone(s) >= 30 },
   { id: "drops10", name: "Drop collector", desc: "Collect 10 drops", test: (s) => Object.keys(s.drops).length >= 10 },
   { id: "case1", name: "First case", desc: "Complete a case", test: (s) => Object.keys(s.cases).length >= 1 },
   { id: "case10", name: "Case cracker", desc: "Complete 10 different cases", test: (s) => Object.keys(s.cases).length >= 10 },
