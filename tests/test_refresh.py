@@ -102,6 +102,17 @@ class RefreshTest(unittest.TestCase):
         self.assertFalse([t for t in titles if "border" in t or "Pelican" in t], "broad feeds: only stories about AI")
         self.assertIn("Why AI agents still fail at simple jobs", titles)
 
+    def test_noise_is_left_out_without_losing_real_stories(self):
+        noise = load_refresh().NOT_NEWS
+        for t in ("Show HN: my weekend agent", "Stocks to buy today: five picks", "Gold, silver to remain volatile amid thin holiday trade",
+                  "Gold price today: check rates in your city", "CEO gives staff a 12-day break, wins internet", "Manager's reply to a leave request goes viral",
+                  "Buying a laptop? Here's why this chip deserves your attention", "The Best of 2026: 25 stories"):
+            self.assertRegex(t, noise)
+        for t in ("Gold prices slide: why the RBI is weighing relief for gold loan NBFCs", "Interest rates: what a cut means for banks", "Viral Acharya on inflation",
+                  "Adaptive Gradient Descent Breaks the Silver Rate", "People are going viral turning a chatbot into a surveillance machine",
+                  "Quick-commerce firms raise delivery fees", "What best-of-breed suites cost", "Goldman raises its forecast for AI prices", "Why buying a rival rarely works"):
+            self.assertNotRegex(t, noise)
+
     def test_same_slot_keeps_drop_and_next_slot_rotates(self):
         first = self.run_refresh()
         again = self.run_refresh(NOW + 600)

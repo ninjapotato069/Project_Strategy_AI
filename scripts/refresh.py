@@ -43,9 +43,8 @@ RSS = [
     ("MIT Technology Review", "https://www.technologyreview.com/topic/artificial-intelligence/feed", 1.1, False),
     ("The Verge", "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", 1.0, True),
     ("TechCrunch", "https://techcrunch.com/category/artificial-intelligence/feed/", 1.0, True),
-    ("VentureBeat", "https://venturebeat.com/category/ai/feed/", 0.9, True),
     ("Latent Space", "https://www.latent.space/feed", 1.0, True),
-    ("Import AI", "https://importai.substack.com/feed", 1.0, True),
+    ("Import AI", "https://jack-clark.net/feed/", 1.0, True),
     ("Interconnects", "https://www.interconnects.ai/feed", 1.0, True),
     ("Ahead of AI", "https://magazine.sebastianraschka.com/feed", 0.9, True),
     ("NVIDIA", "https://blogs.nvidia.com/feed/", 0.8, False),
@@ -61,7 +60,7 @@ BIZ_RSS = [
     ("Mint Industry", "https://www.livemint.com/rss/industry", 1.0),
     ("The Hindu BusinessLine", "https://www.thehindubusinessline.com/companies/feeder/default.rss", 0.9),
     ("Inc42", "https://inc42.com/feed/", 0.8),
-    ("Harvard Business Review", "https://feeds.feedburner.com/harvardbusiness", 1.2),
+    ("Harvard Business Review", "http://feeds.harvardbusiness.org/harvardbusiness/", 1.2),
     ("MIT Sloan Management Review", "https://sloanreview.mit.edu/feed/", 1.2),
     ("McKinsey", "https://www.mckinsey.com/insights/rss", 1.2),
     ("Knowledge at Wharton", "https://knowledge.wharton.upenn.edu/feed/", 1.0),
@@ -94,8 +93,10 @@ BIZ_WORDS = re.compile(
 # not worth a headline slot: community posts, market tips, events, puzzles and look-back lists
 NOT_NEWS = re.compile(
     r"^(show|ask|tell|launch) hn\b|\badvent (day|of)\b|\bhoroscope|\bwebinar|\bgiveaway|\bcrossword|\bchess league|\blive updates?\b|"
-    r"\bstocks? to (buy|watch|sell)|\bshare price|\bsensex\b|\bnifty\b|\bgold (rate|price)s?\b|\bdividend stocks?\b|\bmultibagger|"
-    r"\btop \d+ (stocks|shares|gainers|losers)|\bpodcast:|\bsponsored\b|\bpartner content\b|\bphotos?:|\bin pics\b", re.I)
+    r"\bstocks? to (buy|watch|sell)|\bshare price|\bsensex\b|\bnifty\b|\bdividend stocks?\b|\bmultibagger|"
+    r"\btop \d+ (stocks|shares|gainers|losers)|\bpodcast:|\bsponsored\b|\bpartner content\b|\bphotos?:|\bin pics\b|"
+    r"^(?!.*\b(loans?|lenders?|nbfcs?|rbi|jewell?ers)\b).*(\bgold\b.{0,40}\brates?|\b(gold|silver)\b.{0,40}\b(prices?|volatile|futures))\b|\bwins? (the )?internet\b|\bgoes viral\b|\bviral (video|post|photo)|"
+    r"\bnetizens\b|\bdeserves your attention\b|^(buying|looking to buy|thinking of buying) an? |\b(the )?best of (aim|20\d\d)\b", re.I)
 LANES = {"ai": 26, "biz": 18}  # headlines kept per lane
 SOURCE_CAP = {"Hacker News": 5, "Hugging Face Papers": 3}  # everyone else: 4
 TITLE_ONLY = {"Simon Willison", "MIT Technology Review", "Analytics India Magazine", "Google Research", "NVIDIA"}  # broad feeds: the title itself must be about AI
