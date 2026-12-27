@@ -22,13 +22,15 @@ A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, *
 | Soft Skills | 107 tips in 9 categories: conversation, beating the freeze, listening, speaking and storytelling, workplace communication, feedback and hard conversations, influence and networking, emotional intelligence, presence. Research claims name their study |
 | Mental Strength | 60 techniques in 7 categories: pressure control, thought control, military mindset, the Stoic toolkit, field awareness, pressure-proofing (spotting manipulation and holding your ground), and learning like an expert. Each names the study or source behind it |
 | B2B SaaS | 116 cards in 12 categories: SaaS fundamentals, revenue and growth (ARR, bridges, bookings vs billings), retention and churn (NRR, GRR), unit economics (CAC payback, LTV:CAC, AI gross margin), efficiency (Rule of 40, magic number, burn multiple), go-to-market (PLG, sales-led, MEDDICC, pipeline), pricing for the AI era (usage, credits, hybrid), customer success, product and platform, security and compliance (SOC 2, ISO 27001, DPDP), finance and valuation, and SaaS in India. Plus 13 interview questions with model answers and 14 sourced benchmarks |
+| Mentalist | 62 skill cards in 6 categories: observation, memory systems, lightning maths, reading people, influence and showmanship, sharper thinking. Each names its evidence, and the cards say plainly what doesn't work (reading lies from body language, eye direction, micro-expressions, speed reading, brain training). Plus a 42-day programme, a gym with 8 drills and 10 pieces to perform |
 
-Plus 268 scenario questions whose four options are about the same length, so you can't pass by picking the longest (the build rejects one that gives itself away), a daily set (below), and practice that never runs out:
+Plus 305 scenario questions whose four options are about the same length, so you can't pass by picking the longest (the build rejects one that gives itself away), a daily set (below), and practice that never runs out:
 
 - **Case maths sprints:** 13 generators (percentages, CAGR, breakeven, payback, perpetuity, elasticity, unit conversions)
 - **PM and Six Sigma formula sprints:** 16 generators (EVM, PERT, critical path, takt, Little's Law, OEE, DPMO, Cpk, RTY, FMEA, EMV, velocity)
 - **Analytics maths sprints:** 14 generators (funnels, A/B significance, sample size, confidence intervals, z-scores, NPS, DAU/MAU, CLV, persistency, APE)
 - **SaaS metrics sprints:** 20 generators (ARR from MRR, ARR bridges, NRR and GRR, compounding churn, CAC, CAC payback, LTV:CAC, magic number, burn multiple, Rule of 40, seat and usage pricing, deferred revenue, pipeline coverage, sales velocity, equity value from a multiple)
+- **Lightning maths sprints:** 9 generators (times 11, squares, near-100 multiplication, flipped percentages, casting out nines, cube roots, and the weekday of any date)
 - **Improvised guesstimates:** 37 templates (cities, markets, operations, public services, AI infrastructure, SaaS markets and sales hiring) with randomised assumptions and a worked driver tree: over 300 different puzzles
 - **Numbers sprints:** 10 questions at a time from the fingertip numbers, with plausible wrong answers and the source in the explanation
 - **Speak for 60 seconds:** 40 impromptu topics with a timer, for answering on the spot without freezing
@@ -37,9 +39,9 @@ Plus 268 scenario questions whose four options are about the same length, so you
 
 **Today → Daily set.** Each set is 10 questions you haven't had yet and one guesstimate puzzle:
 
-- four scenario questions from four different tracks (all seven take turns, soft skills, mental strength and B2B SaaS included);
+- four scenario questions from four different tracks (all eight take turns, so soft skills, mental strength, mentalist skills and B2B SaaS come up too);
 - three cards you haven't learnt yet, from three more tracks;
-- a case-maths problem, a PM, analytics or SaaS metrics problem, and a fingertip number;
+- a case-maths problem, a PM, analytics, SaaS or lightning-maths problem, and a fingertip number;
 - a puzzle: a classic guesstimate every third set, otherwise the next type in a fixed rotation of 37, so no two days in a row repeat a type.
 
 **A new set unlocks each day, but only once the previous set is finished.** An unfinished set carries over to the next day (it never piles up), and finishing a carried-over set unlocks today's set straight away. So you get at most one new set a day. Your place is saved: leave mid-set and you pick up at the next unanswered question. A finished set earns 50 XP.
@@ -87,6 +89,17 @@ Guides live in `content/guides.md` and practices in `content/practice.md`.
 
 The cards are in `content/mind.md` and the programme in `content/mind_plan.md`.
 
+## Mentalist
+
+**Soft skills → Mentalist** (the switch at the top of the tab). The skills behind mentalism, trained step by step and honestly: nothing in it is psychic.
+
+- **Training:** a 42-day programme, one skill a week: notice, remember, calculate, read people, influence, think sharper. Every day has the same four steps (learn, drill, use it today, write a line about it) and takes 10 to 15 minutes. Day 7 of each week is a small performance, and day 42 repeats day 1's tests so you can compare. A new day unlocks each calendar day after you finish the one before.
+- **Gym:** a witness test and spot-the-change with generated scenes, names and faces with generated portraits, word lists, number memory (with the major system), a magic-square trainer, a magician's-choice trainer and 90% confidence ranges on real figures. Levels 1 to 3; your first and best scores are kept for each.
+- **Show it:** 10 pieces for real people (name the weekday someone was born, cube roots, 15 words backwards, a sealed prediction, a reading that fits everyone), each with how it works, steps, words and what to do if it goes wrong.
+- **Skills** and **Quiz:** 62 cards and 37 scenario questions.
+
+Days live in `content/mentalist_plan.md`, pieces in `content/routines.md`, cards in `content/mentalist.md`. Drills are in `js/gym.js` (pure, tested) and their screens in `js/mentalist.js`.
+
 ## Thoughts
 
 **Today → Thoughts.** Write down a decision, a worry, a plan or a topic, pick what you want (think it through, decide, plan, explain, or challenge me) and send it. The next refresh rationalises it and sends back an insight: the real question, two to four angles, beliefs to test, risks and blind spots, next steps you can tick off, questions to ask, and related cards.
@@ -108,7 +121,7 @@ A GitHub Action runs at about 06:40, 12:40, 18:40 and 22:40 IST. It:
 1. Rebuilds the library from `content/*.md`, after writing the day's new questions (with `ANTHROPIC_API_KEY`), turning any words you dropped into cards, and writing insights on any thoughts you sent.
 2. Pulls AI headlines from Hacker News, Hugging Face daily papers, and lab and media feeds.
 3. Matches headlines against the glossary to build the **buzz radar**: concepts in the news, models, companies, and new terms to look up.
-4. Publishes a new **drop**: 11 cards (trending concepts plus a rotation across all seven tracks), led by up to 4 of your new words, plus one case and one guesstimate.
+4. Publishes a new **drop**: 11 cards (trending concepts plus a rotation across all eight tracks; mental strength and mentalist cards take turns), led by up to 4 of your new words, plus one case and one guesstimate.
 5. Commits `data/` and deploys to GitHub Pages.
 
 **One-time setup:** in the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**. Deploys start with the next run.
@@ -140,11 +153,11 @@ Download the APK on your phone, open it from your downloads, and allow installs 
 
 ## Gamification
 
-XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), daily sets, four drops a day, a conversation ladder, a 30-day mental strength programme, and 40 badges.
+XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), daily sets, four drops a day, a conversation ladder, a 30-day mental strength programme, a 42-day mentalist programme with a gym, and 47 badges.
 
 ## Add or edit content
 
-Edit the Markdown files in `content/`. The format is described at the top of `scripts/build_content.py` (and at the top of `content/numbers.md` and `content/mind_plan.md` for those two). The next refresh publishes your changes, or run the workflow manually from the Actions tab.
+Edit the Markdown files in `content/`. The format is described at the top of `scripts/build_content.py` (and at the top of `content/numbers.md`, `content/mind_plan.md`, `content/mentalist_plan.md` and `content/routines.md` for those). The next refresh publishes your changes, or run the workflow manually from the Actions tab.
 
 ## Run locally
 

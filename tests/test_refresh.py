@@ -79,6 +79,8 @@ class RefreshTest(unittest.TestCase):
         later = self.run_refresh(NOW + 6 * 3600)  # 18:37 IST
         self.assertEqual(later["drops"][0]["label"], "Evening drop")
         self.assertNotEqual(set(later["drops"][0]["cards"]), set(first["drops"][0]["cards"]))
+        turns = [[c.split(":")[0] for c in d["cards"] if c.split(":")[0] in ("mind", "mentalist")] for d in later["drops"]]
+        self.assertEqual(turns, [["mentalist"], ["mind"]], "mental strength and mentalist cards take turns")
         self.assertEqual(len(later["drops"]), 2)
 
     def test_claude_definitions_are_cached_and_validated(self):

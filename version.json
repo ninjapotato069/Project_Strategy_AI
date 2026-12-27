@@ -1,10 +1,10 @@
 {
-  "version": "1.8.0",
+  "version": "1.9.0",
   "released": "2026-12-28",
   "notes": [
-    "Fairer quizzes: 149 questions rewritten so you can't pass by picking the longest answer",
-    "92 new scenario questions, including firm formats and fit, energy, AI economics and SaaS",
-    "Tidier lists and buttons on small phones, and Claude 5.6 behind the optional daily writing"
+    "New Mentalist track: a 42-day step-by-step programme to notice, remember, calculate, read people, influence and think sharper",
+    "A gym with 8 drills: witness test, spot the change, names and faces, word lists, number memory, magic square and more",
+    "10 pieces to perform, 62 skill cards, 37 scenario questions and lightning maths. Find it under Soft skills"
   ],
   "android": {
     "versionCode": 1,

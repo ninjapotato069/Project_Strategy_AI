@@ -110,6 +110,34 @@ class BuildTest(unittest.TestCase):
         self.assertGreaterEqual(sum(1 for i in bench["items"] if "n" in i), 8)
         self.assertTrue(all(i.get("src") or i.get("asof") or "note" in i for i in bench["items"]))
 
+    def test_mentalist_track(self):
+        code, lib = self.build()
+        self.assertEqual(code, 0)
+        cards = [c for c in lib["cards"] if c["track"] == "mentalist"]
+        self.assertGreaterEqual(len(cards), 55)
+        self.assertEqual(lib["tracks"]["mentalist"]["cats"], ["Observation", "Memory Systems", "Lightning Maths", "Reading People",
+                                                              "Influence & Showmanship", "Sharper Thinking"])
+        self.assertTrue(all(r.get("id") for c in cards for r in c.get("rel", [])), "related cards resolve")
+        terms = {c["term"].lower() for c in lib["cards"] if c["track"] != "mentalist"}
+        self.assertFalse([c["term"] for c in cards if c["term"].lower() in terms], "no card repeats another track's")
+        cats = set(lib["tracks"]["mentalist"]["cats"])
+        qs = [q for q in lib["questions"] if q["track"] == "mentalist"]
+        self.assertGreaterEqual(len(qs), 35)
+        self.assertEqual({q["cat"] for q in qs}, cats, "every category has questions")
+        text = " ".join(c["def"] + c.get("why", "") for c in cards).lower()
+        for claim in ("54% of the time", "found no support", "little evidence"):
+            self.assertIn(claim, text, "the cards say what doesn't work")
+
+    def test_broken_mentalist_day_fails_the_build(self):
+        p = self.tmp / "content/mentalist_plan.md"
+        p.write_text(p.read_text().replace("tool: witness:1; list:1; digits:1", "tool: witness:9; crystal-ball", 1)
+                     .replace("card: Seen or assumed; The four-pass scan", "card: Telepathy", 1).replace("# Influence\n", "# Influence\n\n## Extra day\ndo: x\n", 1))
+        code, _ = self.build()
+        self.assertEqual(code, 1)
+        errs = "\n".join(build_content.errors)
+        for want in ("unknown drill 'witness:9'", "unknown drill 'crystal-ball'", "card 'Telepathy' not found", "missing learn", "6 weeks of 7 days"):
+            self.assertIn(want, errs)
+
     def test_broken_guide_and_practice_fail_the_build(self):
         g = self.tmp / "content/guides.md"
         g.write_text(g.read_text() + "\n# Half-written guide\n\n## About\nfor: x\nblurb: y\nplay: z\n\n## Only step\ndo: something\n")

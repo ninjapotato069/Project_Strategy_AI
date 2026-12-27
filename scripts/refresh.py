@@ -441,7 +441,7 @@ def make_drop(lib: dict, state: dict, hot: list[dict], now: float, now_ist: dt.d
     recent = state.setdefault("recent", {})
     # interview questions and dropped words don't rotate; dropped words get their own slot below
     order = {t: round_robin([c for c in lib["cards"] if c["track"] == t and c.get("kind") != "qa" and not c.get("inbox")])
-             for t in ("ai", "consult", "pm", "data", "soft", "mind", "saas")}
+             for t in ("ai", "consult", "pm", "data", "soft", "mind", "saas", "mentalist")}
     why: dict[str, str] = {}
     featured = state.setdefault("featured_words", {})
     words = [c["id"] for c in lib["cards"] if c.get("inbox") and c["id"] not in featured][:4]
@@ -464,7 +464,10 @@ def make_drop(lib: dict, state: dict, hot: list[dict], now: float, now_ist: dt.d
     pm, ptr["pm"] = rotate(order["pm"], ptr.get("pm", 0), 1, recent, now, skip)
     data, ptr["data"] = rotate(order["data"], ptr.get("data", 0), 2, recent, now, skip)
     soft, ptr["soft"] = rotate(order["soft"], ptr.get("soft", 0), 1, recent, now, skip)
-    mind, ptr["mind"] = rotate(order["mind"], ptr.get("mind", 0), 1, recent, now, skip)
+    # mental strength and mentalist cards share one slot, taking turns
+    turn = ("mind", "mentalist")[ptr.get("turn", 0) % 2]
+    ptr["turn"] = ptr.get("turn", 0) + 1
+    mind, ptr[turn] = rotate(order[turn], ptr.get(turn, 0), 1, recent, now, skip)
     saas, ptr["saas"] = rotate(order["saas"], ptr.get("saas", 0), 1, recent, now, skip)
     cards = words + trending + ai_more + consult + pm + data + soft + mind + saas
     for cid in cards:

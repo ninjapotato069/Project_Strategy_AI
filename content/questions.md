@@ -1,4 +1,4 @@
-<!-- Scenario questions. '# ' must be a track id: ai, consult, pm, data, soft, mind, saas. 'ok' = correct answer, 'no' = wrong answers.
+<!-- Scenario questions. '# ' must be a track id: ai, consult, pm, data, soft, mind, saas, mentalist. 'ok' = correct answer, 'no' = wrong answers.
      Keep the four options about the same length and make each wrong one a mistake a smart person would make: the build
      rejects a right answer that stands out by length. -->
 
@@ -2695,3 +2695,375 @@ no: Yes: capital should go wherever the payback is shortest
 no: No: larger customers are always more profitable over time
 no: Yes: a payback of over 24 months never earns a return
 exp: Payback ignores what happens afterwards. Enterprises that stay for eight years and double their spend can be worth far more than small firms that leave after two.
+
+# mentalist
+
+## Q
+cat: Observation
+lvl: 1
+q: You walk into a client's office for the first time and have ten seconds before people greet you. What gives you the most useful picture?
+ok: Scan the whole scene, then the people, then the details, then what's missing
+no: Find the most senior person and study their expression and posture closely
+no: Let your eyes wander freely and trust your gut to flag what matters
+no: Pick one striking object in the room and use it later as an opening for small talk
+exp: A fixed order covers everything once. Letting your eyes wander feels natural, but attention jumps to whatever is bright or moving and skips the rest.
+
+## Q
+cat: Observation
+lvl: 1
+q: Which of these is something you saw, not something you assumed?
+ok: He looked at the door three times in the first five minutes
+no: He was in a hurry to leave before the meeting had even started
+no: He was bored by the presentation and wanted it to be over soon
+no: He was nervous about being late for something more important
+exp: Only the first could be confirmed by a camera. The others are explanations for it, and there are plenty more: a visitor, a noise, a habit.
+
+## Q
+cat: Observation
+lvl: 2
+q: A colleague sends back your deck and says "just tiny edits". A wrong number could be costly. What's the safest check?
+ok: Run a version comparison and look at every change it lists
+no: Read it through once slowly, since you know the deck well
+no: Ask them to confirm by message that no figures were changed
+no: Check only the summary slide, where any wrong number would show up
+exp: People miss even large changes after an interruption, and they feel sure they wouldn't. A comparison doesn't rely on your memory, or on your colleague's.
+
+## Q
+cat: Observation
+lvl: 2
+q: A proposal covers benefits, timeline and team in detail. What would a trained observer mention first?
+ok: It says nothing at all about the cost, or about what could go wrong
+no: The timeline looks tight for a team of that particular size
+no: The benefits section is longer than the other two combined
+no: The team page lists two names that don't appear anywhere on the timeline
+exp: What's missing never catches the eye, so few people say it. Asking what you'd expect to see is often the quickest way to a point nobody else has raised.
+
+## Q
+cat: Observation
+lvl: 2
+q: You want an accurate account of an argument from someone who saw it. Which question distorts their memory least?
+ok: "What did you see and hear after the door opened?"
+no: "How loudly was he shouting when he came in?"
+no: "Did she look frightened when he came in?"
+no: "How long did it take before he lost control?"
+exp: The others slip in facts: shouting, fear, losing control. In Loftus and Palmer's 1974 study, changing one verb in a question changed the speed people remembered.
+
+## Q
+cat: Memory Systems
+lvl: 1
+q: You need to remember a 12-item list for the next hour, in order, with nothing to write on. What works best?
+ok: Turn each item into a picture and link it to the next
+no: Repeat the whole list under your breath until you need it
+no: Learn the first letters and hope that the rest follows them
+no: Group the items by how important each one is to the task
+exp: Vivid linked pictures hold both the items and the order. Repetition works only while you keep doing it, and one interruption wipes it.
+
+## Q
+cat: Memory Systems
+lvl: 1
+q: You meet eight people at an event and want to know their names tomorrow. What matters most?
+ok: Recalling each name yourself after a minute, five and thirty
+no: Hearing each name clearly and saying it back straight away
+no: Finding a clever rhyme or picture for every one of the names
+no: Reading the list of attendees again just before you go to bed
+exp: All of these help a little, but bringing the name back yourself at growing gaps helps most. A 2019 review of name-learning research favoured spaced recall over picture tricks.
+
+## Q
+cat: Memory Systems
+lvl: 2
+q: In the major system, 3 is m, 2 is n, 1 is t or d and 4 is r. Which word stands for 32?
+ok: Moon
+no: Name
+no: Tent
+no: Rome
+exp: M is 3 and n is 2, so "moon" is 32. "Name" is 23, "tent" is 121 and "Rome" is 43. Vowels don't count.
+
+## Q
+cat: Memory Systems
+lvl: 2
+q: Someone asks how you recited 15 objects forwards and then backwards. What makes the backwards part easy?
+ok: You walk the same route the other way, picking up each one as you pass
+no: You learned the list twice, once in each of the two directions
+no: You remember the last few items best, so you start from those
+no: You repeat the whole list forwards in your head before saying each item
+exp: In a memory palace each item has a place, so the direction doesn't matter. That's why performers finish with it: it looks impossible and costs nothing.
+
+## Q
+cat: Memory Systems
+lvl: 2
+q: You have a ten-minute talk tomorrow and want to do it without notes. What's the best preparation?
+ok: Learn the first and last lines, and one picture for each point between
+no: Memorise the full script so that you never have to search for a word
+no: Put the full text on the slides, so the notes are always behind you
+no: Keep it unprepared so that it sounds natural, and trust the moment
+exp: Pictures hold the order while you find fresh words. A full script sounds recited, and one lost word can stop you completely.
+
+## Q
+cat: Memory Systems
+lvl: 3
+q: A colleague trained with a memory palace for six weeks and doubled his word recall. He now expects to remember faces better as well. What's likely?
+ok: Little change, unless he also practises with faces and names
+no: A clear gain, because a stronger memory helps everything
+no: A clear loss, because the palace leaves no room for faces
+no: A gain that shows only after several more months of lists
+exp: Training improves the thing you train. Research on brain training finds little spill-over to other abilities, so practise names and faces directly.
+
+## Q
+cat: Lightning Maths
+lvl: 1
+q: What is 11 × 76?
+ok: 836
+no: 766
+no: 786
+no: 876
+exp: 7 + 6 = 13. Put the 3 in the middle and carry the 1: 7 + 1 = 8, so 836.
+
+## Q
+cat: Lightning Maths
+lvl: 1
+q: You're asked for 36% of 25 in a meeting. What's the quickest route?
+ok: Flip it round: 25% of 36 is a quarter of 36, so 9
+no: Take 10% three times, then add 6% on top: 9.5
+no: Round it up to 40% of 25 and then say about 11
+no: Multiply 36 by 25 on paper, then divide by 100
+exp: x% of y equals y% of x, so pick the easier way round. The first wrong route has the right idea but slips: 10% of 25 is 2.5, so 30% is 7.5 and 6% is 1.5, which makes 9.
+
+## Q
+cat: Lightning Maths
+lvl: 2
+q: Someone cubes a two-digit number and reads out 117,649. What was it?
+ok: 49
+no: 43
+no: 47
+no: 59
+exp: It ends in 9, so the root ends in 9. 117 lies between 64 (4³) and 125 (5³), so it starts with 4. That's 49.
+
+## Q
+cat: Lightning Maths
+lvl: 2
+q: In 2026 the key day is Saturday. What day of the week is 20 June 2026?
+ok: Saturday
+no: Friday
+no: Sunday
+no: Thursday
+exp: 6 June (6/6) is a Saturday. Add 14 days and you're at 20 June, so it's a Saturday too.
+
+## Q
+cat: Lightning Maths
+lvl: 2
+q: A teammate says 47 × 53 = 2,481. You check it by casting out nines. What do you find?
+ok: It's wrong: 2 × 8 gives 7, but 2,481 gives 6
+no: It's right: both sides come out as 6, so they match
+no: It's wrong, because two odd numbers can't give an odd one
+no: It can't be checked this way, as both numbers are prime
+exp: 47 → 11 → 2 and 53 → 8. 2 × 8 = 16 → 7. But 2,481 → 15 → 6. They don't match, so there's a mistake. The answer is 50² − 3² = 2,491.
+
+## Q
+cat: Reading People
+lvl: 1
+q: A supplier avoids your eyes and touches his face while quoting a delivery date. What can you fairly conclude?
+ok: Nothing yet, so ask him how he worked out the date
+no: He's probably lying about the date, so ask for proof
+no: He's hiding a delay, so add two weeks to your plan
+no: He's uncomfortable with you, so bring in a colleague
+exp: Judging lies from behaviour is right about 54% of the time. A question about how he got the date tells you far more than his hands do.
+
+## Q
+cat: Reading People
+lvl: 1
+q: A course teaches that people who look up to the right are lying. What does the research say?
+ok: Three separate studies tested the claim and found no support for it
+no: It works for right-handed people but not for left-handed ones
+no: It works well, but only when it's combined with a change in the person's voice
+no: It works for trained interviewers but not for other people
+exp: Wiseman and colleagues tested it in 2012 and it failed each time, even for people who had been told what to look for.
+
+## Q
+cat: Reading People
+lvl: 2
+q: A normally talkative colleague goes quiet and leans back just as the budget comes up. What's the best response?
+ok: Ask her an open question about the budget, then listen
+no: Say to the group that she clearly dislikes the budget
+no: Ignore it, because body language never means anything
+no: Send her boss a message later, saying she isn't behind the plan
+exp: Several signs, a change from her normal and a clear trigger: that earns a question, not a verdict. She may be worried about something you need to know.
+
+## Q
+cat: Reading People
+lvl: 1
+q: "You're sociable, but you also need time to yourself." Why does this feel so accurate?
+ok: It's true of almost everyone, and people notice what fits
+no: It's true of introverts, who are most likely to ask for it
+no: It's based on how the person was behaving during the talk
+no: It's flattering, and people accept anything that flatters them
+exp: It covers both sides, so half of it always fits. In Bertram Forer's class, students gave one identical sketch 4.26 out of 5 for personal accuracy.
+
+## Q
+cat: Reading People
+lvl: 2
+q: A vendor's story about a missed deadline doesn't match an email you've seen. What do you do first?
+ok: Ask him to walk you through it all before you mention the email
+no: Show the email straight away so he can't deny it later
+no: Tell him you know the truth and give him a chance to admit it
+no: Say nothing for now, and check his other claims with someone else first
+exp: Honest accounts fit evidence the person doesn't know you have; invented ones drift from it. Trained this way, interviewers got from 56% to 85% right in a 2006 study.
+
+## Q
+cat: Reading People
+lvl: 2
+q: Which sentence turns something you noticed into a useful conversation?
+ok: "It sounds as if the date is what worries you. Have I got that right?"
+no: "I can tell that you're worried about the date, so let's move it."
+no: "You seem very tense today. Is everything all right between you two at home?"
+no: "Your body language says no, so tell me what you really think."
+exp: It's a guess they can correct. If you're right they feel understood; if you're wrong you still learn the truth. The others state a verdict or go somewhere too personal.
+
+## Q
+cat: Reading People
+lvl: 3
+q: A psychic told your friend five things and two were "amazing". What's the best question to ask her?
+ok: "What were the other three things, and could they all fit most people?"
+no: "How much did it cost, and would you go back a second time?"
+no: "Do you think she looked you up online before you arrived for the session?"
+no: "Do you think that some people really do have a gift for it?"
+exp: People remember hits and forget misses. Counting the misses, and testing how general the hits were, explains most readings without needing any secret research.
+
+## Q
+cat: Influence & Showmanship
+lvl: 2
+q: You ask 100 people to name any number from 0 to 9. About how many say 7?
+ok: 28
+no: 10
+no: 17
+no: 52
+exp: In Kubovy and Psotka's 1976 study it was about 28%. Pure chance would give 10. It's a good bet for a performer, but still wrong more often than it's right.
+
+## Q
+cat: Influence & Showmanship
+lvl: 2
+q: You're offering a "free choice" between three cards and your target is the middle one. They touch the left and middle cards. What do you say?
+ok: "Good, we'll use those two", and take the right one away
+no: "Good, we'll remove those", and leave the right one there
+no: "Choose again, and touch only one card this time, please"
+no: "Interesting! Most people touch the middle one first of all"
+exp: Your target must stay in play, so the cards they touched become the ones you keep. If they'd touched the outer two, the same action would have meant "remove those".
+
+## Q
+cat: Influence & Showmanship
+lvl: 1
+q: A manager says a change "keeps 92% of customers happy". Before deciding, what should you do with that number?
+ok: Turn it round, and ask how 8% unhappy customers sounds to you
+no: Accept it, because the number is the same however it's said
+no: Reject it, because a positive number is usually a sales pitch
+no: Ask for the number to one decimal place before you use it
+exp: Both versions are true, but they feel different, and in Tversky and Kahneman's study the wording alone reversed most people's choice. See both frames, then decide.
+
+## Q
+cat: Influence & Showmanship
+lvl: 1
+q: You need a favour from a busy colleague. Which ending makes a yes most likely, and is fair to them?
+ok: "…and of course, you're free to say no."
+no: "…and I'd really need it by tomorrow."
+no: "…and you owe me one from last month."
+no: "…and everyone else has already agreed."
+exp: A 2013 review of 42 studies found that reminding people they can refuse raises agreement. The others might work once, but they spend goodwill.
+
+## Q
+cat: Influence & Showmanship
+lvl: 1
+q: Your presentation has one finding that matters more than all the others. How do you make sure it lands?
+ok: Show it on its own, pause for two seconds, then say it once
+no: Repeat it on every slide so that nobody can ever miss it
+no: Save it for the appendix, where they can study it in detail
+no: Put it in bold in the middle of your most detailed slide
+exp: Silence and an empty slide point everyone's attention at one thing. A bold line on a crowded slide competes with everything around it.
+
+## Q
+cat: Influence & Showmanship
+lvl: 2
+q: You're about to try a number prediction in front of ten colleagues. What makes you look calm whatever happens?
+ok: Having planned what you'll say for a hit, a near miss and a miss
+no: Being completely certain of the method long before you begin the trick
+no: Telling them beforehand that it only works about half of the time
+no: Choosing a friend who'll say that you were right in any case
+exp: Predictable choices are never certain. Planned endings turn a miss into part of the show, and the same habit works before a pitch or a negotiation.
+
+## Q
+cat: Sharper Thinking
+lvl: 1
+q: A colleague says, "Customers want an app." Which reply moves the discussion on most?
+ok: "What do they want to do with it that they can't do now?"
+no: "Our competitors have one, so I think we need it too."
+no: "I disagree. Most of them never use the one we've got."
+no: "Great idea. Shall we ask for a quote this week, then?"
+exp: It's the first rung of the question ladder: clarify. The answer may point to something much cheaper than an app. The others argue or rush ahead with an unclear claim.
+
+## Q
+cat: Sharper Thinking
+lvl: 2
+q: Your team is sure the new system will go live on time. Eight of the last ten went live late. What's a sensible starting estimate?
+ok: About 20% on time, then adjust for whatever is different this time
+no: About 50% on time, because any project like this could go either way
+no: About 90% on time, since the team knows this project best
+no: No estimate until the testing phase has been completed
+exp: Start from how often this kind of thing works out: 2 in 10. Then move up only for real differences, such as a smaller scope or a team that has done it before.
+
+## Q
+cat: Sharper Thinking
+lvl: 2
+q: You gave ten ranges you were "90% sure" of, and six contained the answer. What does that tell you?
+ok: Your ranges are too narrow, so widen them next time
+no: You were unlucky, since six is close enough to nine
+no: You don't know enough, so avoid giving any ranges
+no: Your ranges are too wide, so narrow them next time
+exp: At 90% confidence, about nine of ten should contain the answer. Six means you were surer than your knowledge justified, which is the most common pattern.
+
+## Q
+cat: Sharper Thinking
+lvl: 2
+q: You disagree strongly with a proposal in a meeting. What's the most persuasive way to begin?
+ok: State their case so well that they agree with your version of it
+no: List the three weakest points of the proposal straight away
+no: Say you like the idea, then bring up your concerns by email
+no: Ask the most senior person there what they think about it first
+exp: Once people feel understood they can listen. You also find out whether you've understood them, and you may find the part worth keeping.
+
+## Q
+cat: Sharper Thinking
+lvl: 1
+q: You want to come across as sharp in an email to senior people. What does the research suggest?
+ok: Use short, common words, and get to your point in the first line
+no: Use the technical terms, so they can see your expertise
+no: Write a little more than you need to, so they can see the work behind it
+no: Open with a quotation or a statistic that they won't know
+exp: In Oppenheimer's 2006 experiments, needlessly complex wording made writers seem less intelligent, however good the essay was.
+
+## Q
+cat: Sharper Thinking
+lvl: 2
+q: You're stuck on a hard problem, and a director has solved something similar. You worry that asking will make you look weak. What does the evidence say?
+ok: Asking for advice on a genuinely hard problem makes you look more able
+no: Asking makes you look weaker, but the answer is worth the cost
+no: Asking helps only if you offer something useful in return for it
+no: Asking works by email, but in person it makes you look unprepared
+exp: Brooks, Gino and Schweitzer found this in 2015. The person you ask thinks you're wise to come to them. It doesn't hold for things you could have looked up.
+
+## Q
+cat: Sharper Thinking
+lvl: 2
+q: A notebook and a pen cost ₹120 together. The notebook costs ₹100 more than the pen. What does the pen cost?
+ok: ₹10
+no: ₹20
+no: ₹15
+no: ₹5
+exp: If the pen were ₹20, the notebook would be ₹120 and the total ₹140. At ₹10, the notebook is ₹110 and the total is ₹120. The first answer that comes to mind deserves a check.
+
+## Q
+cat: Sharper Thinking
+lvl: 1
+q: The meeting is ending and the discussion went in circles. What single contribution will people remember most?
+ok: "So we're doing X because of Y, and Asha confirms the date by Friday."
+no: "I think we've covered a lot of useful ground here today, everyone."
+no: "Could we set up another meeting so that we can go through it again?"
+no: "I had a slightly different view earlier, so let me explain that now."
+exp: Decision, reason, next step. Whoever sums up a discussion shapes what everyone takes away from it.

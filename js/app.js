@@ -8,16 +8,17 @@ import {
 import { initUpdates, onUpdate, updates, check, applyUpdate, apkUpdate, android } from "./update.js";
 import * as Vault from "./vault.js";
 import * as Sp from "./speak.js";
+import { initMentalist, viewMentalist, viewMentalistDay, viewGym, viewRoutine, mentalistClick, mentalistInput, mentalistKey, mentalistPlan } from "./mentalist.js";
 
 const REPO = "https://github.com/ninjapotato069/Project_Strategy_AI";
 const $view = document.getElementById("view");
 const REPO_SLUG = "ninjapotato069/Project_Strategy_AI";
-const TRACKS = ["ai", "consult", "pm", "data", "soft", "mind", "saas"];
-const PEN = { ai: "pen-ai", consult: "pen-consult", pm: "pen-pm", data: "pen-data", soft: "pen-soft", mind: "pen-mind", saas: "pen-saas" };
-const TRACK_HOME = { ai: "#/ai", consult: "#/consult/toolkit", pm: "#/pm", data: "#/data", soft: "#/soft/learn", mind: "#/mind/learn", saas: "#/saas" };
-const TRACK_SHORT = { ai: "AI", consult: "Consulting", pm: "PM", data: "Data & BA", soft: "Soft skills", mind: "Mental strength", saas: "B2B SaaS" };
-// Mental strength lives under the Soft skills tab, B2B SaaS under Consulting
-const navTab = (track) => (track === "mind" ? "soft" : track === "saas" ? "consult" : track);
+const TRACKS = ["ai", "consult", "pm", "data", "soft", "mind", "saas", "mentalist"];
+const PEN = { ai: "pen-ai", consult: "pen-consult", pm: "pen-pm", data: "pen-data", soft: "pen-soft", mind: "pen-mind", saas: "pen-saas", mentalist: "pen-mentalist" };
+const TRACK_HOME = { ai: "#/ai", consult: "#/consult/toolkit", pm: "#/pm", data: "#/data", soft: "#/soft/learn", mind: "#/mind/learn", saas: "#/saas", mentalist: "#/mentalist/learn" };
+const TRACK_SHORT = { ai: "AI", consult: "Consulting", pm: "PM", data: "Data & BA", soft: "Soft skills", mind: "Mental strength", saas: "B2B SaaS", mentalist: "Mentalist" };
+// Mental strength and Mentalist live under the Soft skills tab, B2B SaaS under Consulting
+const navTab = (track) => ({ mind: "soft", mentalist: "soft", saas: "consult" })[track] || track;
 const SLOT_LABELS = ["Morning drop", "Midday drop", "Evening drop", "Night drop"];
 
 let LIB = null;
@@ -28,15 +29,15 @@ const QA_CATS = new Set(); // "track|category" for interview-question categories
 const NAMES = new Map(); // normalised card name or alias -> card id, to spot words that are already cards
 const CARDS = new Map();
 const PRACTICE = new Map(); // practice id -> daily practice item
-const BY_TRACK = { ai: [], consult: [], pm: [], data: [], soft: [], mind: [], saas: [] };
+const BY_TRACK = Object.fromEntries(TRACKS.map((t) => [t, []]));
 const BY_CAT = new Map();
-const NEW_ORDER = { ai: [], consult: [], pm: [], data: [], soft: [], mind: [], saas: [] };
+const NEW_ORDER = Object.fromEntries(TRACKS.map((t) => [t, []]));
 let SESSION = null;
 let LAST_MISTAKES = [];
 let TICK = null;
 const UI = {
-  cat: { ai: "All", consult: "All", pm: "All", data: "All", soft: "All", mind: "All", saas: "All" },
-  q: { ai: "", consult: "", pm: "", data: "", soft: "", mind: "", saas: "", numbers: "" },
+  cat: Object.fromEntries(TRACKS.map((t) => [t, "All"])),
+  q: { ...Object.fromEntries(TRACKS.map((t) => [t, ""])), numbers: "" },
   topic: { math: "", pm: "", data: "", saas: "", numbers: "" }, speak: -1,
   breathe: { mode: "box", mins: 2 }, buzz: false, rec: {}, thMode: "think", thDraft: "", showKey: false, kcv: null,
 };
@@ -45,6 +46,7 @@ const DRILL_META = {
   pm: { title: "Formula sprint", short: "Formula sprint", tab: "pm", pen: "pen-pm", track: "pm" },
   data: { title: "Analytics maths sprint", short: "Analytics maths", tab: "data", pen: "pen-data", track: "data" },
   saas: { title: "SaaS metrics sprint", short: "SaaS metrics", tab: "consult", pen: "pen-saas", track: "saas" },
+  mentalist: { title: "Lightning maths sprint", short: "Lightning maths", tab: "soft", pen: "pen-mentalist", track: "mentalist" },
   numbers: { title: "Numbers sprint", short: "Numbers sprint", tab: "consult", pen: "pen-consult", track: "consult" },
 };
 
@@ -103,6 +105,10 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 function askClaude(term, track = "ai") {
   if (track === "mind") {
     const p = `Coach me on "${term}" as a mental-strength technique: what it is and the evidence behind it, how to use it in a high-pressure moment at work, the most common mistake, and a five-minute drill to practise it today.`;
+    return "https://claude.ai/new?q=" + enc(p);
+  }
+  if (track === "mentalist") {
+    const p = `Coach me on "${term}" as a mentalist and clear-thinking skill: how it works, what the evidence says (including its limits), how to practise it in ten minutes a day, and one honest way to use it at work this week.`;
     return "https://claude.ai/new?q=" + enc(p);
   }
   if (track === "soft") {
@@ -174,7 +180,7 @@ function indexLibrary() {
   for (const p of LIB.practice?.items || []) PRACTICE.set(p.id, p);
   SPQ.clear();
   for (const q of LIB.speak?.questions || []) SPQ.set(q.id, q);
-  St.setLibrary({ cards: all, guides: (LIB.guides || []).length, plan: LIB.mind?.days?.length || 30,
+  St.setLibrary({ cards: all, guides: (LIB.guides || []).length, plan: LIB.mind?.days?.length || 30, mentalist: LIB.mentalist?.days?.length || 42,
     speakStory: (LIB.speak?.questions || []).filter((q) => q.set === "story").map((q) => q.id) });
 }
 const isQA = (c) => c?.kind === "qa";
@@ -197,7 +203,7 @@ function currentDrop() {
   const k = dayKey(), slot = slotNow();
   const rng = rngFrom(`drop-${k}-${slot}`);
   const cards = [...sample(rng, learnIds("ai"), 3), ...sample(rng, learnIds("consult"), 2), ...sample(rng, learnIds("pm"), 1),
-    ...sample(rng, learnIds("data"), 2), ...sample(rng, learnIds("soft"), 1), ...sample(rng, learnIds("mind"), 1), ...sample(rng, learnIds("saas"), 1)];
+    ...sample(rng, learnIds("data"), 2), ...sample(rng, learnIds("soft"), 1), ...sample(rng, learnIds(slot % 2 ? "mentalist" : "mind"), 1), ...sample(rng, learnIds("saas"), 1)];
   return { id: `${k}-${slot}-local`, label: SLOT_LABELS[slot], cards, case: pick(rng, LIB.cases).id, guess: pick(rng, LIB.guesses).id, why: {} };
 }
 
@@ -303,6 +309,10 @@ const ROUTES = [
   [/^#\/soft(?:\/(guides|practice|learn|quiz))?$/, (m) => viewSoft(m[1] || "guides")],
   [/^#\/mind(?:\/(training|tools|learn|quiz))?$/, (m) => viewMind(m[1] || "training")],
   [/^#\/mind\/day\/(\d+)$/, (m) => viewPlanDay(Number(m[1]))],
+  [/^#\/mentalist(?:\/(training|gym|show|learn|quiz))?$/, (m) => viewMentalist(m[1] || "training")],
+  [/^#\/mentalist\/day\/(\d+)$/, (m) => viewMentalistDay(Number(m[1]))],
+  [/^#\/gym\/(\w+)(?:\/([123]))?$/, (m) => viewGym(m[1], Number(m[2]) || 1)],
+  [/^#\/show\/(.+)$/, (m) => viewRoutine(decodeURIComponent(m[1]))],
   [/^#\/breathe(?:\/(box|sigh))?(?:\/(\d+))?$/, (m) => viewBreathe(m[1] || "box", Math.min(10, Math.max(1, Number(m[2]) || 2)))],
   [/^#\/kims(?:\/([123]))?$/, (m) => viewKims(Number(m[1]) || 1)],
   [/^#\/record(?:\/(abc|aar))?$/, (m) => viewRecord(m[1] || "abc")],
@@ -466,7 +476,7 @@ function viewToday() {
     </div>
     ${speakSection()}
     ${practiceSection()}
-    ${mindSection()}
+    ${programmesSection()}
     ${newsSection(6)}
     ${radarSection(false)}
     ${wordsSection()}
@@ -530,6 +540,7 @@ function trackTabs(track, tab) {
     : track === "data" ? [["learn", "Learn"], ["interview", "Interview"], ["quiz", "Quiz"], ["drill", "Drills"]]
       : track === "soft" ? [["guides", "Guides"], ["practice", "Daily practice"], ["learn", "Tips"], ["quiz", "Quiz"]]
       : track === "mind" ? [["training", "Training"], ["tools", "Tools"], ["learn", "Techniques"], ["quiz", "Quiz"]]
+      : track === "mentalist" ? [["training", "Training"], ["gym", "Gym"], ["show", "Show it"], ["learn", "Skills"], ["quiz", "Quiz"]]
       : track === "saas" ? [["learn", "Learn"], ["interview", "Interview"], ["quiz", "Quiz"], ["drill", "Drills"], ["bench", "Benchmarks"]]
       : [["learn", "Learn"], ["quiz", "Quiz"], ["drill", "Formula drills"]];
   return `<nav class="tabs ${PEN[track]}" aria-label="${esc(trackName(track))} sections">${tabs.map(([k, l]) => `<a href="#/${track}/${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
@@ -545,7 +556,7 @@ function quizLauncher(track) {
   }).join("");
   return `<div class="sheet pen-edge ${PEN[track]}">
       <h2 class="mt0">Mixed quiz</h2>
-      <p class="sub">10 questions from the whole ${esc(trackName(track))} deck, including ${scen} ${track === "soft" || track === "mind" ? "real-life" : "interview-style"} scenarios. Wrong answers go back into your review queue.</p>
+      <p class="sub">10 questions from the whole ${esc(trackName(track))} deck, including ${scen} ${["soft", "mind", "mentalist"].includes(track) ? "real-life" : "interview-style"} scenarios. Wrong answers go back into your review queue.</p>
       <a class="btn pen wide" href="#/quiz/${enc(`track:${track}`)}">Start a 10-question quiz</a>
       <p class="small" style="margin:10px 0 0">All-time quiz accuracy: ${s.quiz.n ? Math.round((s.quiz.ok / s.quiz.n) * 100) + "%" : "no answers yet"}</p>
     </div>
@@ -778,7 +789,7 @@ function viewInbox() {
     .map((x) => ({ term: x.term, track: x.track, at: (x.at || 0) * 1000, via: "api" }));
   const rows = [...mine, ...others].slice(0, 60).map((it) => `<li class="row word-row"><div><b>${esc(it.term)}</b>
       <div class="row-m">${esc(it.track && it.track !== "auto" ? TRACK_SHORT[it.track] || it.track : "Any track")}${it.at ? `, ${esc(timeAgo(it.at))}` : ""}</div></div>${wordStatus(it)}</li>`).join("");
-  const trackOpts = [["auto", "Let the refresh decide"], ["ai", "AI & Agentic"], ["data", "Data & Business Analysis"], ["consult", "Consulting"], ["pm", "PM, Lean & Six Sigma"], ["soft", "Soft Skills"], ["mind", "Mental Strength"], ["saas", "B2B SaaS"]]
+  const trackOpts = [["auto", "Let the refresh decide"], ["ai", "AI & Agentic"], ["data", "Data & Business Analysis"], ["consult", "Consulting"], ["pm", "PM, Lean & Six Sigma"], ["soft", "Soft Skills"], ["mind", "Mental Strength"], ["mentalist", "Mentalist"], ["saas", "B2B SaaS"]]
     .map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
   show(`<h1>Drop a word</h1>
     <p class="sub">Heard a term in a meeting, a webinar or the news? Save it here. The next refresh looks it up and turns it into a card with a definition, why it matters and a source.</p>
@@ -1132,7 +1143,7 @@ function stopSpeak(full) {
   if (!go || !msg) return;
   go.textContent = "Go again";
   go.dataset.act = "speak-start";
-  if (full) document.getElementById("speak-clock").classList.add("over");
+  if (full) { document.getElementById("speak-clock").classList.add("over"); St.markDrill("speak"); }
   const p = [...PRACTICE.values()].find((x) => x.kind === "speak");
   const logged = p && (St.state().practice.log[dayKey()] || []).includes(p.id);
   msg.innerHTML = `${full ? "Time. " : "Stopped. "}Play your recording back once and pick one thing to improve.${p && !logged ? ` <button class="btn pen sm" data-act="speak-log">Log it, +10 XP</button>` : ""}`;
@@ -1538,9 +1549,10 @@ function viewStory(id) {
 
 // ---------------------------------------------------------------- mental strength
 function growthSwitch(on) {
-  return `<nav class="switch" aria-label="Soft skills or mental strength">
+  return `<nav class="switch" aria-label="Soft skills, mental strength or mentalist">
     <a href="#/soft" class="pen-soft" ${on === "soft" ? 'aria-current="page"' : ""}>Soft skills</a>
-    <a href="#/mind" class="pen-mind" ${on === "mind" ? 'aria-current="page"' : ""}>Mental strength</a></nav>`;
+    <a href="#/mind" class="pen-mind" ${on === "mind" ? 'aria-current="page"' : ""}>Mental strength</a>
+    <a href="#/mentalist" class="pen-mentalist" ${on === "mentalist" ? 'aria-current="page"' : ""}>Mentalist</a></nav>`;
 }
 
 function viewMind(tab) {
@@ -1624,21 +1636,18 @@ function viewPlanDay(n) {
     <div class="spread small" style="margin-top:12px">${n > 1 ? `<a href="#/mind/day/${n - 1}">Day ${n - 1}</a>` : "<span></span>"}${n < P.days.length ? `<a href="#/mind/day/${n + 1}">Day ${n + 1}</a>` : ""}</div>`, "soft", PEN.mind);
 }
 
-function mindSection() {
-  const P = PLAN();
-  if (!P.days.length) return "";
-  const st = St.planState(P.days.length);
-  const d = st.finished ? null : P.days[st.next - 1];
-  const body = st.finished ? `<p class="mt0">Programme complete. Keep your playbook going: breathe before hard moments and review each week.</p>`
-    : st.doneToday ? `<p class="mt0">Today's training is done. Tomorrow: <b>${esc(d.title)}</b>.</p>`
-      : `<h3 class="mt0">${esc(d.title)}</h3><p class="sub" style="margin:0">${esc(firstSentence(d.do.replace(/\n- /g, "; "), 150))}</p>`;
-  return `<h2>Mental strength</h2>
-    <section class="sheet pen-edge pen-mind">
-      <div class="spread"><span class="kicker">${st.finished ? "All days done" : `Day ${st.next} of ${P.days.length}`}</span><span class="small">${st.count} done</span></div>
-      ${body}
-      <div class="btnrow">${d && !st.doneToday ? `<a class="btn pen sm" href="#/mind/day/${d.n}">Start day ${d.n}</a>` : `<a class="btn ghost pen sm" href="#/mind/tools">Open the tools</a>`}
-        <a class="btn ghost pen sm" href="#/breathe/box/2">Breathe, 2 min</a></div>
-    </section>`;
+/** Today's day of both training programmes, one row each. */
+function programmesSection() {
+  const row = (name, pen, days, st, route) => {
+    if (!days.length) return "";
+    const d = st.finished ? null : days[st.next - 1];
+    const title = !d ? "All days done" : st.doneToday ? `Tomorrow: ${d.title}` : d.title;
+    const cta = !d ? `<a class="btn ghost pen sm" href="#/${route}">Open</a>` : st.doneToday ? `<span class="small">Done today</span>` : `<a class="btn pen sm" href="#/${route}/day/${d.n}">Day ${d.n}</a>`;
+    return `<li class="${pen}"><div><a href="#/${route}">${esc(name)}</a><b>${esc(title)}</b><span class="small">${st.count} of ${days.length} days${d?.time && !st.doneToday ? `, ${esc(d.time)}` : ""}</span></div>${cta}</li>`;
+  };
+  const mind = PLAN().days, ment = mentalistPlan().days;
+  const rows = row("Mentalist", "pen-mentalist", ment, St.planState(ment.length, "mentalist"), "mentalist") + row("Mental strength", "pen-mind", mind, St.planState(mind.length), "mind");
+  return rows ? `<h2>Training programmes</h2><ul class="progs sheet">${rows}</ul>` : "";
 }
 
 function toolsHTML() {
@@ -1818,6 +1827,7 @@ function checkKims() {
   K.wrong = K.picked.size - K.hits;
   K.score = Math.max(0, K.hits - K.wrong);
   K.best = St.kimsDone(K.level, K.score);
+  St.markDrill(`kims:${K.level}`);
   K.phase = "done";
   render();
 }
@@ -2244,7 +2254,7 @@ function cardQuestion(c, rng) {
     const fpool = sameTrack.filter((x) => x.f && x.f !== c.f);
     if (fpool.length >= 3) {
       const opts = shuffle([c.f, ...sample(rng, fpool, 3).map((x) => x.f)], rng);
-      return { q: `Which ${c.track === "soft" ? "structure" : c.track === "mind" ? "sequence" : "formula"} belongs to **${shortTerm(c.term)}**?`, opts, ans: opts.indexOf(c.f), mono: true, exp: `${shortTerm(c.term)}: ${c.f}`, cardId: c.id, lvl: c.lvl, track: c.track };
+      return { q: `Which ${{ soft: "structure", mind: "sequence", mentalist: "method" }[c.track] || "formula"} belongs to **${shortTerm(c.term)}**?`, opts, ans: opts.indexOf(c.f), mono: true, exp: `${shortTerm(c.term)}: ${c.f}`, cardId: c.id, lvl: c.lvl, track: c.track };
     }
   }
   if (roll < 0.62) {
@@ -2327,7 +2337,7 @@ function buildSet(n) {
   }
   // two worked problems and a fingertip number
   items.push(drillAsItem(drillItem("math", rng), "consult"));
-  const other = ["pm", "data", "saas"][n % 3];
+  const other = ["pm", "data", "saas", "mentalist"][n % 4];
   items.push(drillAsItem(drillItem(other, rng), other));
   const num = staleFirst(rng, numberPool(""), D.seenN);
   if (num) { items.push({ ...numberQuestion(num, rng), lvl: 2, track: "consult", drill: true }); seen.n.push(num.id); }
@@ -2441,7 +2451,7 @@ function sessionQuizView({ title, tab, pen, onFinish, sub = "", last = "See resu
     ${sub ? `<p class="sub">${esc(sub)}</p>` : ""}
     <div class="progress-line"><span>${S.i + 1} of ${S.items.length}</span>${meter((S.i / S.items.length) * 100)}<span>${S.score} right</span>${timer}</div>
     <section class="sheet pen-edge ${PEN[it.track] || pen}">
-      ${it.fresh ? `<div class="kicker">New question</div>` : it.scenario ? `<div class="kicker">Interview scenario</div>` : it.drill ? `<div class="kicker">Worked problem</div>` : ""}
+      ${it.fresh ? `<div class="kicker">New question</div>` : it.scenario ? `<div class="kicker">${["soft", "mind", "mentalist"].includes(it.track) ? "Scenario" : "Interview scenario"}</div>` : it.drill ? `<div class="kicker">Worked problem</div>` : ""}
       ${questionHTML(it, S.picked)}
       ${answered ? `<div class="btnrow"><button class="btn pen" data-act="next">${S.i + 1 < S.items.length ? "Next question" : esc(last)}</button></div>` : ""}
     </section>
@@ -2479,7 +2489,7 @@ function viewQuiz(src) {
   if (!SESSION.items.length) return show(`<h1>${esc(title)}</h1><p class="empty">No questions available for this set yet.</p>`, tab, pen);
   sessionQuizView({
     title, tab, pen,
-    onFinish: () => { LAST_MISTAKES = SESSION.mistakes.slice(); finishSummary(title, `<p>${SESSION.score >= 8 ? "Strong round." : SESSION.score >= 5 ? "Solid. The misses are now in your review queue." : "Worth another pass: study the misses, then retry."}</p>`, tab, pen); },
+    onFinish: () => { LAST_MISTAKES = SESSION.mistakes.slice(); if (track === "mentalist") St.markDrill("quiz"); finishSummary(title, `<p>${SESSION.score >= 8 ? "Strong round." : SESSION.score >= 5 ? "Solid. The misses are now in your review queue." : "Worth another pass: study the misses, then retry."}</p>`, tab, pen); },
   });
 }
 
@@ -2501,6 +2511,8 @@ function viewDrill(spec) {
       if (!SESSION.secs) {
         SESSION.secs = Math.round((Date.now() - SESSION.t0) / 1000);
         SESSION.best = St.recordDrillSprint(set, SESSION.score, SESSION.secs);
+        if (set === "numbers") St.markDrill("numbers");
+        if (set === "mentalist") { St.markDrill("maths"); St.markDrill(`maths:${{ "Quick tricks": "tricks", "Day of the week": "calendar", "Cube roots": "cubes" }[topic] || ""}`); }
       }
       finishSummary(title, `<p>Time: ${mmss(SESSION.secs)}${SESSION.best ? ". New personal best." : "."}${SESSION.score >= 8 ? " Sprint bonus: +20 XP." : ""}</p>`, tab, pen);
     },
@@ -2675,6 +2687,7 @@ function viewMe() {
       <div class="stat pen-soft"><div class="v">${Object.keys(s.guides).length}/${(LIB.guides || []).length}</div><div class="k">guides read</div></div>
       <div class="stat pen-mind"><div class="v">${St.planState(PLAN().days.length).count}/${PLAN().days.length}</div><div class="k">mental strength programme days</div></div>
       <div class="stat pen-mind"><div class="v">${s.mind.breaths}</div><div class="k">breathing sessions</div></div>
+      <div class="stat pen-mentalist"><div class="v">${St.planState(mentalistPlan().days.length, "mentalist").count}/${mentalistPlan().days.length}</div><div class="k">mentalist programme days</div></div>
       <div class="stat pen-ink"><div class="v">${s.thoughts.list.filter((t) => t.ins).length}</div><div class="k">thoughts with insights</div></div>
     </div>
     <h2>Last 30 days</h2><section class="sheet hero">${runChart(30)}</section>
@@ -2698,7 +2711,7 @@ function viewMe() {
     </details>
     <div class="btnrow"><button class="btn ghost" data-act="reset" style="color:var(--red)">Reset all progress</button></div>
     <h2>About</h2>
-    <p class="sub">${LIB.cards.length} cards, ${LIB.cases.length} cases, ${LIB.guesses.length} classic guesstimates, ${LIB.questions.length} scenario questions, ${(LIB.guides || []).length} soft-skills guides, ${PRACTICE.size} daily practices, a ${PLAN().days.length}-day mental strength programme and ${(LIB.numbers || []).reduce((a, g) => a + g.items.length, 0)} fingertip numbers, plus unlimited generated drills and a new daily set each day once you've finished the last. News, buzz radar and drops refresh four times a day (about 06:40, 12:40, 18:40 and 22:40 IST).${FEED?.updated ? ` Last refresh: ${new Date(FEED.updated).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.` : ""}</p>
+    <p class="sub">${LIB.cards.length} cards, ${LIB.cases.length} cases, ${LIB.guesses.length} classic guesstimates, ${LIB.questions.length} scenario questions, ${(LIB.guides || []).length} soft-skills guides, ${PRACTICE.size} daily practices, a ${PLAN().days.length}-day mental strength programme, a ${mentalistPlan().days.length}-day mentalist programme and ${(LIB.numbers || []).reduce((a, g) => a + g.items.length, 0)} fingertip numbers, plus unlimited generated drills and a new daily set each day once you've finished the last. News, buzz radar and drops refresh four times a day (about 06:40, 12:40, 18:40 and 22:40 IST).${FEED?.updated ? ` Last refresh: ${new Date(FEED.updated).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}.` : ""}</p>
     <p class="sub">Add or edit content in the <a href="${REPO}/tree/main/content" target="_blank" rel="noopener">content folder on GitHub</a>; the next refresh publishes it.</p>`, "me", "pen-ink");
 }
 
@@ -2710,6 +2723,7 @@ function onClick(e) {
   if (!el) return;
   const act = el.dataset.act;
   const S = SESSION;
+  if (mentalistClick(act, el)) return;
   switch (act) {
     case "practice-done": markPracticeDone(el.dataset.id); break;
     case "practice-swap": swapPractice(Number(el.dataset.slot)); break;
@@ -2950,6 +2964,7 @@ function onClick(e) {
 
 function onInput(e) {
   const t = e.target;
+  if (mentalistInput(t)) return;
   if (t.dataset.search) {
     UI.q[t.dataset.search] = t.value;
     const box = document.getElementById("lib-list");
@@ -3003,6 +3018,7 @@ function onChangeEvt(e) {
 }
 
 function onKey(e) {
+  mentalistKey(e);
   if (e.target.matches("input, textarea, select")) return;
   const S = SESSION;
   if (!S) return;
@@ -3052,6 +3068,10 @@ async function boot() {
     return;
   }
   indexLibrary();
+  initMentalist({
+    show, esc, inline, md, chip: cardChip, shortDate, toast, render, lib: () => LIB, session: () => SESSION, setSession: (s) => { SESSION = s; },
+    every: (ms, fn) => { TICK = setInterval(fn, ms); }, numbers: () => numberPool(""), switcher: growthSwitch, tabs: trackTabs, library: libraryHTML, quiz: quizLauncher,
+  });
   St.onChange(onStore);
   St.checkBadges();
   renderHeader();

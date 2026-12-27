@@ -12,7 +12,7 @@ Card keys:      aka, lvl, def, why, ex, f, rel, buzz, src, code
                 kind: qa marks an interview question (title = question) with
                 test (what's tested), def (how to answer), ex (model answer),
                 code, fu (follow-ups), story (make it yours)
-Inbox keys:     card keys plus track (ai|consult|pm|data|soft|mind|saas) and added (date);
+Inbox keys:     card keys plus track (ai|consult|pm|data|soft|mind|saas|mentalist) and added (date);
                 content/inbox.md holds words dropped in the app (scripts/inbox.py).
                 Problems in inbox.md are warnings, never build failures.
 Case keys:      type, firm, lvl, time, prompt, clarify, structure, data,
@@ -25,6 +25,9 @@ Practice keys:  practice.md: '# Ladder' rungs (lvl, do); '# Speaking prompts' (t
                 other '# ' = area, entries have lvl, time, do, tip, why, guide, rel, kind (speak)
 Plan keys:      mind_plan.md: '# ' = block, each '## ' = one day of the 30-day programme, in order:
                 time, do, why, card (names separated by ;), tool, reflect
+                mentalist_plan.md: the same for the 42-day Mentalist programme, with learn, drill, do and reflect
+                on every day, and one or more tools separated by ;
+Routine keys:   routines.md: each '## ' = one piece to perform: lvl, time, need, blurb, secret, do, say, fix, tool, card
 Number keys:    numbers.md: '# ' = field, each '## ' = one number: v, n, fmt, unit, asof, src, note, max
 Speak keys:     speak.md: '# ' = set (Fit and motivation, Behavioural (STAR), Case openers,
                 Insurance and operations, Firm-specific), each '## ' = a question to answer out loud:
@@ -53,6 +56,7 @@ TRACKS = {
     "soft": {"name": "Soft Skills", "files": ["soft.md"]},
     "mind": {"name": "Mental Strength", "files": ["mind.md"]},
     "saas": {"name": "B2B SaaS", "files": ["saas.md"]},
+    "mentalist": {"name": "Mentalist", "files": ["mentalist.md"]},
 }
 CARD_KEYS = {"aka", "lvl", "def", "why", "ex", "f", "rel", "buzz", "src", "code", "kind", "test", "fu", "story"}
 INBOX_KEYS = CARD_KEYS | {"track", "added"}
@@ -74,6 +78,14 @@ RUNGS = 6
 PLAN_KEYS = {"time", "do", "why", "card", "tool", "reflect"}
 PLAN_TOOLS = {"breathe": {"box", "sigh"}, "kims": {"1", "2", "3"}, "record": {"abc", "aar"}, "numbers": set()}
 PLAN_DAYS = 30
+# the Mentalist programme: every day has the same four steps, and its drills open in the gym
+GYM_LEVELS = {"1", "2", "3"}
+GYM_TOOLS = {"witness": GYM_LEVELS, "spot": GYM_LEVELS, "faces": GYM_LEVELS, "list": GYM_LEVELS, "digits": GYM_LEVELS,
+             "square": GYM_LEVELS, "choice": {"1"}, "calibrate": {"1"}, "kims": GYM_LEVELS,
+             "maths": {"", "tricks", "calendar", "cubes"}, "numbers": {""}, "quiz": {""}, "speak": {""}}
+MENTALIST_KEYS = {"time", "learn", "drill", "tool", "do", "card", "reflect"}
+MENTALIST_WEEKS, WEEK = 6, 7
+ROUTINE_KEYS = {"lvl", "time", "need", "blurb", "secret", "do", "say", "fix", "tool", "card"}
 NUMBER_KEYS = {"v", "n", "fmt", "unit", "asof", "src", "note", "max"}
 NUMBER_FMTS = {"count", "intl", "inr", "usd", "pct", "num"}
 LIST_KEYS = {"no"}
@@ -529,6 +541,64 @@ def build_mind_plan(index: dict[str, str]) -> dict:
     return {"blocks": blocks, "days": days}
 
 
+def gym_tools(text: str, where: str) -> list[str]:
+    out = []
+    for spec in [t.strip() for t in text.split(";") if t.strip()]:
+        tool, _, mode = spec.partition(":")
+        if tool not in GYM_TOOLS or mode not in GYM_TOOLS[tool]:
+            errors.append(f"{where}: unknown drill '{spec}'")
+        out.append(spec)
+    return out
+
+
+def card_ids(text: str, index: dict[str, str], where: str) -> list[str]:
+    out = []
+    for name in [r.strip() for r in text.split(";") if r.strip()]:
+        cid = index.get(name.lower())
+        if cid:
+            out.append(cid)
+        else:
+            errors.append(f"{where}: card '{name}' not found")
+    if not out:
+        errors.append(f"{where}: needs at least one card")
+    return out
+
+
+def build_mentalist(index: dict[str, str]) -> dict:
+    """The 42-day Mentalist programme (a week per skill, day 7 is a test) and the pieces to perform."""
+    path = CONTENT / "mentalist_plan.md"
+    weeks: list[str] = []
+    days: list[dict] = []
+    for e in parse_file(path, MENTALIST_KEYS):
+        f, where = e["fields"], f"{path.name}:{e['line']} '{e['title']}'"
+        if not e["cat"]:
+            errors.append(f"{where}: day before any '# Week' line")
+            continue
+        if e["cat"] not in weeks:
+            weeks.append(e["cat"])
+        for req in ("time", "learn", "drill", "tool", "do", "reflect"):
+            if not f.get(req):
+                errors.append(f"{where}: missing {req}")
+        days.append({"n": len(days) + 1, "block": weeks.index(e["cat"]), "title": e["title"],
+                     **{k: f[k] for k in ("time", "learn", "drill", "do", "reflect") if f.get(k)},
+                     "tools": gym_tools(f.get("tool", ""), where), "cards": card_ids(f.get("card", ""), index, where)})
+    if len(weeks) != MENTALIST_WEEKS or [sum(d["block"] == i for d in days) for i in range(len(weeks))] != [WEEK] * len(weeks):
+        errors.append(f"{path.name}: the programme needs {MENTALIST_WEEKS} weeks of {WEEK} days")
+    path = CONTENT / "routines.md"
+    shows: list[dict] = []
+    for e in parse_file(path, ROUTINE_KEYS):
+        f, where = e["fields"], f"{path.name}:{e['line']} '{e['title']}'"
+        for req in ("need", "blurb", "secret", "do", "say", "fix", "tool"):
+            if not f.get(req):
+                errors.append(f"{where}: missing {req}")
+        shows.append({"id": "show:" + slug(e["title"]), "title": e["title"], "lvl": lvl_of(f, where),
+                      **{k: f[k] for k in ("time", "need", "blurb", "secret", "do", "say", "fix") if f.get(k)},
+                      "tools": gym_tools(f.get("tool", ""), where), "cards": card_ids(f.get("card", ""), index, where)})
+    if len({s["id"] for s in shows}) != len(shows):
+        errors.append(f"{path.name}: two routines share a title")
+    return {"blocks": weeks, "days": days, "shows": shows}
+
+
 def build_numbers() -> list[dict]:
     """Fingertip numbers by field. Entries with n and fmt also feed the Numbers sprint."""
     path = CONTENT / "numbers.md"
@@ -644,6 +714,7 @@ def main() -> int:
     guides = build_guides(index)
     practice = build_practice(index, guides)
     mind = build_mind_plan(index)
+    mentalist = build_mentalist(index)
     numbers = build_numbers()
     speak = build_speak()
     for w in warnings:
@@ -664,6 +735,7 @@ def main() -> int:
         "guides": guides,
         "practice": practice,
         "mind": mind,
+        "mentalist": mentalist,
         "numbers": numbers,
         "speak": speak,
     }
@@ -672,7 +744,8 @@ def main() -> int:
     per = ", ".join(f"{t}={m['count']}" for t, m in tracks.items())
     print(f"library.json: {len(cards)} cards ({per}), {len(cases)} cases, "
           f"{len(guesses)} guesstimates, {len(questions)} questions, {len(guides)} guides, "
-          f"{len(practice['items'])} practices, {len(mind['days'])} programme days, "
+          f"{len(practice['items'])} practices, {len(mind['days'])} + {len(mentalist['days'])} programme days, "
+          f"{len(mentalist['shows'])} routines, "
           f"{sum(len(g['items']) for g in numbers)} numbers, {len(speak['questions'])} speak questions, "
           f"{len(warnings)} warning(s)")
     return 0

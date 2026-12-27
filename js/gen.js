@@ -1168,11 +1168,122 @@ export const SAASGEN = {
   equityFromMultiple,
 };
 
+// =====================================================================
+// Lightning maths (Mentalist)
+// =====================================================================
+const intl = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+/** Conway's easy dates: in any year these all fall on the same weekday (index 0 = January). */
+const easyDates = (y) => [isLeap(y) ? 4 : 3, isLeap(y) ? 29 : 28, 7, 4, 9, 6, 11, 8, 5, 10, 7, 12];
+export const weekdayOf = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+
+function dayQuestion(rng, y, stepsForYear) {
+  const m = randInt(rng, 1, 12), easy = easyDates(y)[m - 1];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  let d = randInt(rng, 1, last);
+  if (d === easy) d = d > 14 ? d - 3 : d + 3;
+  const key = weekdayOf(y, m, easy), v = weekdayOf(y, m, d), diff = d - easy, rest = ((diff % 7) + 7) % 7;
+  const wrong = shuffle([1, 6, 2, 5, 3, 4], rng).map((k) => WEEKDAYS[(v + k) % 7]);
+  return {
+    topic: "Day of the week",
+    q: `What day of the week ${Date.UTC(y, m - 1, d) < Date.now() ? "was" : "is"} **${d} ${MONTHS[m - 1]} ${y}**?`,
+    ...buildStr(rng, WEEKDAYS[v], wrong),
+    steps: [
+      ...stepsForYear(WEEKDAYS[key]),
+      `The easy date in ${MONTHS[m - 1]} is the ${easy}${m === 2 ? "th, the last day of the month" : m === 1 ? `${easy === 3 ? "rd" : "th, because it's a leap year"}` : "th"}, so it's a ${WEEKDAYS[key]} too.`,
+      `${d} ${MONTHS[m - 1]} is ${Math.abs(diff)} day${Math.abs(diff) === 1 ? "" : "s"} ${diff > 0 ? "later" : "earlier"}${rest === 0 ? ", a whole number of weeks" : `; in sevens, that's ${diff > 0 ? `${rest} on` : `${7 - rest} back`}`}: **${WEEKDAYS[v]}**.`,
+    ],
+  };
+}
+function weekdayThisYear(rng) {
+  const y = new Date().getFullYear();
+  return dayQuestion(rng, y, (key) => [`This year's key day is ${key}. Learn it once and it works for every date until 31 December.`]);
+}
+function weekdayAnyYear(rng) {
+  const y = randInt(rng, 1950, 2049), yy = y % 100, base = y < 2000 ? 3 : 2;
+  const sum = yy + Math.floor(yy / 4);
+  return dayQuestion(rng, y, (key) => [
+    `Start at ${WEEKDAYS[base]} for the ${y < 2000 ? "1900s" : "2000s"}. Add ${yy}, plus ${Math.floor(yy / 4)} (how many fours go into ${yy}): ${sum}, which leaves ${sum % 7} after taking out sevens. The key day for ${y} is ${key}.`,
+  ]);
+}
+
+function cubeRoot(rng) {
+  const n = randInt(rng, 11, 99), cube = n ** 3, t = Math.floor(n / 10), u = n % 10, front = Math.floor(cube / 1000);
+  const swap = { 2: 8, 8: 2, 3: 7, 7: 3 }[u];
+  const wrong = [t * 10 + (swap ?? (u + 4) % 10), n + (t < 9 ? 10 : -10), n + (u < 5 ? 2 : -2), n + (t > 1 ? -10 : 20)];
+  return {
+    topic: "Cube roots",
+    q: `Someone cubes a two-digit number and gets **${intl(cube)}**. What was it?`,
+    ...build(rng, n, wrong.filter((w) => w > 9 && w < 100), String),
+    steps: [
+      `It ends in ${cube % 10}, so the number ends in ${u}${swap ? " (2 and 8 swap, 3 and 7 swap)" : ""}.`,
+      `Look at the thousands: ${front}. ${t ** 3} is ${t}³ and ${(t + 1) ** 3} is ${t + 1}³, so it starts with ${t}.`,
+      `The number is **${n}**.`,
+    ],
+  };
+}
+
+function timesEleven(rng) {
+  const n = randInt(rng, 12, 98), a = Math.floor(n / 10), b = n % 10, s = a + b, v = n * 11;
+  return {
+    topic: "Quick tricks", q: `What is ${n} × 11?`,
+    ...build(rng, v, [v + 10, v - 10, v + 100, v - 100, v + 11], String),
+    steps: [`Add the digits: ${a} + ${b} = ${s}.`, s < 10 ? `Put ${s} in the middle: **${v}**.` : `Put ${s - 10} in the middle and carry 1 to the ${a}: **${v}**.`],
+  };
+}
+function squareFive(rng) {
+  const t = randInt(rng, 1, 11), n = t * 10 + 5, v = n * n;
+  return {
+    topic: "Quick tricks", q: `What is ${n}²?`,
+    ...build(rng, v, [t * t * 100 + 25, v + 100, v - 100, v + 200], intl),
+    steps: [`Take the part before the 5 and the next number up: ${t} × ${t + 1} = ${t * (t + 1)}.`, `Write 25 after it: **${intl(v)}**.`],
+  };
+}
+function nearHundred(rng) {
+  const a = randInt(rng, 2, 12), b = randInt(rng, 2, 9), x = 100 - a, y = 100 - b, v = x * y;
+  return {
+    topic: "Quick tricks", q: `What is ${x} × ${y}?`,
+    ...build(rng, v, [v + 100, v - 100, v + 10, v - a], intl),
+    steps: [`They're ${a} and ${b} below 100.`, `Front: ${x} − ${b} = ${x - b}. Back: ${a} × ${b} = ${a * b}${a * b < 10 ? `, written 0${a * b}` : a * b > 99 ? ", so carry the 1" : ""}.`, `**${intl(v)}**.`],
+  };
+}
+function middleSquares(rng) {
+  const m = pick(rng, [20, 30, 40, 50, 60, 70, 80, 90, 100]), d = randInt(rng, 1, 6), v = m * m - d * d;
+  return {
+    topic: "Quick tricks", q: `What is ${m - d} × ${m + d}?`,
+    ...build(rng, v, [m * m + d * d, m * m - d, m * m - 2 * d, v - 100], intl),
+    steps: [`Both are ${d} away from ${m}.`, `${m}² − ${d}² = ${intl(m * m)} − ${d * d} = **${intl(v)}**.`],
+  };
+}
+function flipPercent(rng) {
+  const y = pick(rng, [25, 50, 75, 20]), x = pick(rng, [4, 8, 12, 16, 24, 28, 32, 36, 44, 48, 64, 68, 84, 88]), v = (x * y) / 100;
+  const how = { 25: "a quarter", 50: "half", 75: "three quarters", 20: "a fifth" }[y];
+  return {
+    topic: "Quick tricks", q: `What is ${x}% of ${y}?`,
+    ...build(rng, v, [v * 2, v / 2, v + 2, v * 10], (z) => trimNum(z, 2)),
+    steps: [`Flip it: ${x}% of ${y} is the same as ${y}% of ${x}.`, `That's ${how} of ${x}: **${trimNum(v, 2)}**.`],
+  };
+}
+const digitSum = (n) => { let s = n; while (s > 9) s = [...String(s)].reduce((a, c) => a + Number(c), 0); return s; };
+function castNines(rng) {
+  const a = randInt(rng, 23, 97), b = randInt(rng, 23, 97), v = a * b, want = digitSum(digitSum(a) * digitSum(b));
+  const wrong = shuffle([10, -10, 100, -100, 20, 110, -20, 200], rng).map((k) => v + k).filter((w) => w > 0 && digitSum(w) !== want);
+  return {
+    topic: "Quick tricks", q: `Without multiplying, use digit sums: which of these could be ${a} × ${b}?`,
+    ...build(rng, v, wrong, intl),
+    steps: [`Digit sums: ${a} → ${digitSum(a)} and ${b} → ${digitSum(b)}. ${digitSum(a)} × ${digitSum(b)} = ${digitSum(a) * digitSum(b)} → ${want}.`, `Only **${intl(v)}** has a digit sum of ${want}. The others must be wrong.`],
+  };
+}
+export const MENTALGEN = { timesEleven, squareFive, nearHundred, middleSquares, flipPercent, castNines, weekdayThisYear, weekdayAnyYear, cubeRoot };
+
 export const DRILLS = {
   math: { name: "Case maths", track: "consult", gens: MATH },
   pm: { name: "PM & Six Sigma formulas", track: "pm", gens: PMGEN },
   data: { name: "Data & analytics maths", track: "data", gens: DATAGEN },
   saas: { name: "SaaS metrics", track: "saas", gens: SAASGEN },
+  mentalist: { name: "Lightning maths", track: "mentalist", gens: MENTALGEN },
 };
 
 export function drillTopics(set) {

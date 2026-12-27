@@ -300,3 +300,49 @@ test("B2B SaaS badges: half the track mastered, and a 9 in the SaaS metrics spri
   assert.ok(s.badges.saas9, "Board-ready");
   assert.equal(s.drills.best.saas.score, 9);
 });
+
+test("a 1.8 save gains the mentalist programme and gym, and their rules hold", async () => {
+  const old = JSON.parse(saved({ xp: 900, mind: { done: { 1: "2026-12-01", 2: "2026-12-02" }, notes: { 1: "calmer" }, breaths: 4, bx: {}, kims: { best: { 1: 7 }, n: 3, x: {} }, recs: [], rx: {}, days: {} } }));
+  shim({ [KEY]: JSON.stringify(old) });
+  const St = await loadStore();
+  St.setLibrary({ cards: [], guides: 7, plan: 30, mentalist: 42 });
+  const s = St.state();
+  assert.equal(s.xp, 900);
+  assert.equal(St.planState(30).count, 2, "the mental strength programme keeps its place");
+  assert.deepEqual(St.planState(42, "mentalist"), { next: 1, doneToday: false, count: 0, finished: false });
+
+  // one day at a time, and the two programmes don't share a day
+  assert.equal(St.planDone(2, 42, "mentalist"), false, "days go in order");
+  assert.equal(St.planDone(1, 42, "mentalist"), true);
+  assert.equal(St.planDone(2, 42, "mentalist"), false, "one a day");
+  assert.equal(St.planDone(3, 30), true, "today's mental strength day is separate");
+  St.setPlanNote(1, "witness 3/5", "mentalist");
+  assert.equal(s.mentalist.notes[1], "witness 3/5");
+  assert.equal(s.mind.notes[1], "calmer", "notes stay apart");
+  St.planRestart("mentalist");
+  assert.equal(St.planState(42, "mentalist").count, 0);
+  assert.equal(St.planState(30).count, 3);
+  assert.equal(s.mentalist.notes[1], "witness 3/5", "notes survive a restart");
+
+  // gym: first and best scores, ticks for today, XP for the first six rounds
+  const xp0 = s.xp;
+  assert.deepEqual(St.gymDone("list", 1, 4, 10), { best: true, xp: 4 });
+  assert.deepEqual(St.gymDone("list", 1, 9, 10), { best: true, xp: 9 });
+  assert.deepEqual(St.gymDone("list", 1, 6, 10), { best: false, xp: 6 });
+  assert.equal(s.gym.first["list:1"].s, 4);
+  assert.equal(s.gym.best["list:1"].s, 9);
+  assert.ok(St.drilledToday("list:1") && !St.drilledToday("list:2"));
+  for (let i = 0; i < 5; i++) St.gymDone("digits", 1, 8, 8);
+  assert.equal(s.xp - xp0, 4 + 9 + 6 + 30, "six rounds a day earn XP");
+
+  // performances: 25 XP for a new piece, 5 for repeats, and the badge for three different ones
+  assert.equal(St.performed("show:a", "for Asha"), 25);
+  assert.equal(St.performed("show:a"), 5);
+  assert.equal(s.mentalist.shows["show:a"].n, 2);
+  St.performed("show:b"); St.performed("show:c");
+  assert.ok(s.badges.show3);
+  St.calAdd(37, 40); St.gymDone("calibrate", 1, 5, 5);
+  assert.ok(s.badges.calibrated);
+  St.gymDone("witness", 3, 8, 8);
+  assert.ok(s.badges.eyes);
+});

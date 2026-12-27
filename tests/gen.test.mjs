@@ -1,7 +1,7 @@
 // Run: node --test tests/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MATH, PMGEN, DATAGEN, SAASGEN, usd, drillItem, drillTopics, guessItem, GUESS, GUESS_ORDER, scoreGuess, sigmaLevel } from "../js/gen.js";
+import { MATH, PMGEN, DATAGEN, SAASGEN, MENTALGEN, usd, drillItem, drillTopics, guessItem, GUESS, GUESS_ORDER, scoreGuess, sigmaLevel } from "../js/gen.js";
 import { rngFrom, parseNum, fmtBig, fmtIN, fmtIntl } from "../js/core.js";
 
 const BAD = /NaN|undefined|Infinity|null|\[object|\d\.\d{4,}/;
@@ -46,11 +46,18 @@ test("every B2B SaaS metrics generator produces valid questions", () => {
   }
 });
 
+test("every lightning-maths generator produces valid questions", () => {
+  for (const [name, g] of Object.entries(MENTALGEN)) {
+    const rng = rngFrom("mental-" + name);
+    for (let i = 0; i < 1500; i++) checkItem(g(rng), name);
+  }
+});
+
 test("drill topics cover every generator", () => {
-  for (const set of ["math", "pm", "data", "saas"]) {
+  for (const set of ["math", "pm", "data", "saas", "mentalist"]) {
     const topics = drillTopics(set);
     const all = Object.values(topics).flat();
-    const gens = { math: MATH, pm: PMGEN, data: DATAGEN, saas: SAASGEN }[set];
+    const gens = { math: MATH, pm: PMGEN, data: DATAGEN, saas: SAASGEN, mentalist: MENTALGEN }[set];
     assert.deepEqual(new Set(all), new Set(Object.keys(gens)));
     for (const t of Object.keys(topics)) {
       const rng = rngFrom(set + t);
