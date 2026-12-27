@@ -1,10 +1,11 @@
 {
-  "version": "1.9.0",
+  "version": "2.0.0",
   "released": "2026-12-28",
   "notes": [
-    "New Mentalist track: a 42-day step-by-step programme to notice, remember, calculate, read people, influence and think sharper",
-    "A gym with 8 drills: witness test, spot the change, names and faces, word lists, number memory, magic square and more",
-    "10 pieces to perform, 62 skill cards, 37 scenario questions and lightning maths. Find it under Soft skills"
+    "New Today: one page of steps that fits your time, and one tap from each to the next",
+    "Five tabs: Today, Learn (search every card), Practise, Interview and Me. Your progress and old links carry over",
+    "Mock interviews: 10 or 30 minutes, scored, with model answers and the one part to fix first",
+    "Your score in each subject, and business and India headlines next to AI"
   ],
   "android": {
     "versionCode": 1,

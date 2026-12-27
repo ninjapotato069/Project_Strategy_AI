@@ -1,6 +1,7 @@
 // Progress must survive updates, corrupt saves and resets. Run: node --test tests/*.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import { dayKey } from "../js/core.js";
 
 const KEY = "psai.v1";
 const BKEY = "psai.backups";
@@ -345,4 +346,59 @@ test("a 1.8 save gains the mentalist programme and gym, and their rules hold", a
   assert.ok(s.badges.calibrated);
   St.gymDone("witness", 3, 8, 8);
   assert.ok(s.badges.eyes);
+});
+
+test("a 1.9 save gains today's page, subject scores and mock interviews, and their rules hold", async () => {
+  const old = JSON.parse(saved({ xp: 1500, cards: { "ai:mcp": { b: 2, d: 1, s: 2, ok: 2, ko: 0 } }, settings: { goal: 90, theme: "dark", newPerDay: 10 } }));
+  shim({ [KEY]: JSON.stringify(old) });
+  const St = await loadStore();
+  St.setLibrary({ cards: [], guides: 7, plan: 30, mentalist: 42 });
+  const s = St.state();
+  assert.equal(s.xp, 1500);
+  assert.deepEqual([s.settings.goal, s.settings.theme, s.settings.newPerDay], [90, "dark", 10], "settings carry over");
+  assert.equal(s.settings.minutes, 30);
+  assert.deepEqual([s.skill, s.mocks], [{}, []]);
+
+  // the last 30 results per subject, wherever the question came from
+  for (let i = 0; i < 40; i++) St.recordAnswer(i >= 20, { track: "consult" });
+  assert.equal(s.skill.consult, "0".repeat(10) + "1".repeat(20));
+  St.recordAnswer(false, { cardId: "ai:mcp" });
+  St.recordAnswer(true, { cardId: "custom:my-word" });
+  assert.equal(s.skill.ai, "01", "a card's own subject, and your own words count as AI");
+  St.recordDrill(true, "pm");
+  St.recordDrill(true);
+  assert.equal(s.skill.pm, "1");
+  assert.deepEqual(Object.keys(s.skill).sort(), ["ai", "consult", "pm"], "a drill with no subject isn't logged");
+
+  // reviews and new cards are counted apart, so today's page knows how many reviews are done
+  const day = dayKey();
+  const before = { rv: s.days[day].rv || 0, nw: s.days[day].nw || 0 };
+  St.rate("ai:mcp", 2);
+  St.rate("ai:never-seen", 2);
+  assert.equal((s.days[day].rv || 0) - before.rv, 1);
+  assert.equal(s.days[day].nw - before.nw, 1);
+
+  St.setPage({ day, mins: 45, ids: ["review"] });
+  St.flush();
+  assert.equal(JSON.parse(localStorage.getItem(KEY)).page.mins, 45, "the page is saved with everything else");
+
+  // mock interviews: XP twice a day, no double saving, newest first, thirty kept
+  const mock = (id, over = {}) => ({ id, t: Date.now(), kind: "quick", role: "consult", total: 55, open: 0, parts: [], ...over });
+  assert.equal(St.mockSave(mock("m1")), 30);
+  assert.ok(s.badges.mock1);
+  assert.equal(St.mockSave(mock("m1")), 0, "the same interview isn't saved twice");
+  assert.equal(s.mocks.length, 1);
+  assert.equal(St.mockSave(mock("m2", { kind: "full", total: 85, open: 2 })), 60);
+  assert.ok(!s.badges.mock80, "a score with parts still to rate doesn't count");
+  assert.equal(St.mockUpdate("m2", { open: 0, total: 82 }), true);
+  assert.ok(s.badges.mock80);
+  assert.equal(St.mockUpdate("nope", { total: 100 }), false);
+  assert.equal(St.mockSave(mock("m3")), 0, "the third one today is practice only");
+  St.mockSave(mock("m4"));
+  assert.ok(!s.badges.mock5);
+  St.mockSave(mock("m5"));
+  assert.ok(s.badges.mock5);
+  for (let i = 6; i < 40; i++) St.mockSave(mock(`m${i}`));
+  assert.equal(s.mocks.length, 30);
+  assert.equal(s.mocks[0].id, "m39");
 });

@@ -9,6 +9,9 @@ import { initUpdates, onUpdate, updates, check, applyUpdate, apkUpdate, android 
 import * as Vault from "./vault.js";
 import * as Sp from "./speak.js";
 import { initMentalist, viewMentalist, viewMentalistDay, viewGym, viewRoutine, mentalistClick, mentalistInput, mentalistKey, mentalistPlan } from "./mentalist.js";
+import { initHome, viewToday, viewLearn, viewPractise, nextUp, reviewCap, standingHTML, homeClick, homeInput } from "./home.js";
+import { initMock, mockSetupHTML, viewMock, mockClick, mockInput, mockLeave } from "./mock.js";
+import { canDictate, dictate } from "./dictate.js";
 
 const REPO = "https://github.com/ninjapotato069/Project_Strategy_AI";
 const $view = document.getElementById("view");
@@ -17,8 +20,8 @@ const TRACKS = ["ai", "consult", "pm", "data", "soft", "mind", "saas", "mentalis
 const PEN = { ai: "pen-ai", consult: "pen-consult", pm: "pen-pm", data: "pen-data", soft: "pen-soft", mind: "pen-mind", saas: "pen-saas", mentalist: "pen-mentalist" };
 const TRACK_HOME = { ai: "#/ai", consult: "#/consult/toolkit", pm: "#/pm", data: "#/data", soft: "#/soft/learn", mind: "#/mind/learn", saas: "#/saas", mentalist: "#/mentalist/learn" };
 const TRACK_SHORT = { ai: "AI", consult: "Consulting", pm: "PM", data: "Data & BA", soft: "Soft skills", mind: "Mental strength", saas: "B2B SaaS", mentalist: "Mentalist" };
-// Mental strength and Mentalist live under the Soft skills tab, B2B SaaS under Consulting
-const navTab = (track) => ({ mind: "soft", mentalist: "soft", saas: "consult" })[track] || track;
+// Five tabs at the bottom. Every subject sits under Learn; drills, puzzles and tools under Practise.
+const navTab = (track) => (TRACKS.includes(track) ? "learn" : track);
 const SLOT_LABELS = ["Morning drop", "Midday drop", "Evening drop", "Night drop"];
 
 let LIB = null;
@@ -36,18 +39,17 @@ let SESSION = null;
 let LAST_MISTAKES = [];
 let TICK = null;
 const UI = {
-  cat: Object.fromEntries(TRACKS.map((t) => [t, "All"])),
   q: { ...Object.fromEntries(TRACKS.map((t) => [t, ""])), numbers: "" },
-  topic: { math: "", pm: "", data: "", saas: "", numbers: "" }, speak: -1,
-  breathe: { mode: "box", mins: 2 }, buzz: false, rec: {}, thMode: "think", thDraft: "", showKey: false, kcv: null,
+  topic: { math: "", pm: "", data: "", saas: "", mentalist: "", numbers: "" }, speak: -1, find: "",
+  breathe: { mode: "box", mins: 2 }, open: {}, buzz: false, rec: {}, thMode: "think", thDraft: "", showKey: false, kcv: null,
 };
 const DRILL_META = {
-  math: { title: "Case maths sprint", short: "Case maths", tab: "consult", pen: "pen-consult", track: "consult" },
-  pm: { title: "Formula sprint", short: "Formula sprint", tab: "pm", pen: "pen-pm", track: "pm" },
-  data: { title: "Analytics maths sprint", short: "Analytics maths", tab: "data", pen: "pen-data", track: "data" },
-  saas: { title: "SaaS metrics sprint", short: "SaaS metrics", tab: "consult", pen: "pen-saas", track: "saas" },
-  mentalist: { title: "Lightning maths sprint", short: "Lightning maths", tab: "soft", pen: "pen-mentalist", track: "mentalist" },
-  numbers: { title: "Numbers sprint", short: "Numbers sprint", tab: "consult", pen: "pen-consult", track: "consult" },
+  math: { title: "Case maths sprint", short: "Case maths", tab: "practise", pen: "pen-consult", track: "consult" },
+  pm: { title: "Formula sprint", short: "Formula sprint", tab: "practise", pen: "pen-pm", track: "pm" },
+  data: { title: "Analytics maths sprint", short: "Analytics maths", tab: "practise", pen: "pen-data", track: "data" },
+  saas: { title: "SaaS metrics sprint", short: "SaaS metrics", tab: "practise", pen: "pen-saas", track: "saas" },
+  mentalist: { title: "Lightning maths sprint", short: "Lightning maths", tab: "practise", pen: "pen-mentalist", track: "mentalist" },
+  numbers: { title: "Numbers sprint", short: "Numbers sprint", tab: "practise", pen: "pen-consult", track: "consult" },
 };
 
 // ---------------------------------------------------------------- helpers
@@ -280,9 +282,13 @@ function renderHeader() {
   const li = St.levelInfo();
   const streak = St.streakNow();
   const safe = St.streakSafeToday();
-  document.getElementById("lvl").innerHTML = `<span>Level ${li.level} <b>${esc(li.title)}</b></span>
-    <div class="xpbar" role="progressbar" aria-label="XP to next level" aria-valuemin="0" aria-valuemax="${li.span}" aria-valuenow="${li.into}"><i style="width:${((li.into / li.span) * 100).toFixed(1)}%"></i></div>
-    <span class="xpnum">${fmtIN(li.into, 0)} / ${fmtIN(li.span, 0)}</span>`;
+  const lvl = document.getElementById("lvl");
+  lvl.textContent = li.title;
+  lvl.title = `Level ${li.level}. ${fmtIN(li.span - li.into, 0)} XP to level ${li.level + 1}`;
+  const bar = document.getElementById("xpbar");
+  bar.setAttribute("aria-valuemax", li.span);
+  bar.setAttribute("aria-valuenow", li.into);
+  bar.firstElementChild.style.width = `${((li.into / li.span) * 100).toFixed(1)}%`;
   const st = document.getElementById("streak");
   st.className = "streak" + (safe ? "" : " cold");
   st.querySelector("span").textContent = streak;
@@ -301,6 +307,8 @@ function setNav(tab, pen) {
 // ---------------------------------------------------------------- router
 const ROUTES = [
   [/^#\/today$/, () => viewToday()],
+  [/^#\/learn$/, () => viewLearn()],
+  [/^#\/practise$/, () => viewPractise()],
   [/^#\/ai(?:\/(learn|quiz|buzz))?$/, (m) => viewTrack("ai", m[1] || "learn")],
   [/^#\/pm(?:\/(learn|quiz|drill))?$/, (m) => viewTrack("pm", m[1] || "learn")],
   [/^#\/consult(?:\/(cases|guess|toolkit|math|numbers))?$/, (m) => viewConsult(m[1] || "cases")],
@@ -320,7 +328,8 @@ const ROUTES = [
   [/^#\/thought\/(.+)$/, (m) => viewThought(decodeURIComponent(m[1]))],
   [/^#\/guide\/(.+)$/, (m) => viewGuide(decodeURIComponent(m[1]))],
   [/^#\/speak$/, () => viewSpeak()],
-  [/^#\/interview(?:\/(practise|stories|history))?$/, (m) => viewInterview(m[1] || "practise")],
+  [/^#\/interview(?:\/(mock|practise|stories|history))?$/, (m) => viewInterview(m[1] || "mock")],
+  [/^#\/mock(?:\/(\w+))?$/, (m) => viewMock(m[1])],
   [/^#\/iq\/(.+)$/, (m) => viewSpeakQ(decodeURIComponent(m[1]))],
   [/^#\/story\/(.+)$/, (m) => viewStory(decodeURIComponent(m[1]))],
   [/^#\/inbox$/, () => viewInbox()],
@@ -340,6 +349,7 @@ function render() {
   TICK = null;
   const h = location.hash || "#/today";
   if (SPX?.dictOn && !h.startsWith(`#/iq/${enc(SPX.qid)}`)) dictStop();
+  if (h !== "#/mock") mockLeave();
   for (const [re, fn] of ROUTES) {
     const m = h.match(re);
     if (m) {
@@ -353,7 +363,7 @@ function render() {
 function show(html, tab, pen = "pen-ink") {
   $view.className = pen;
   $view.innerHTML = html;
-  setNav(tab, pen);
+  setNav(navTab(tab), pen);
   revealTab();
 }
 
@@ -422,11 +432,11 @@ function newsRow(n) {
   </li>`;
 }
 
-function newsSection(limit) {
+function newsSection() {
   const items = FEED?.news || [];
   if (!items.length) return `<h2>Headlines</h2><p class="sub">Headlines arrive with the next refresh. The feed updates four times a day.</p>`;
-  return `<h2>Headlines</h2><ul class="rows news">${items.slice(0, limit).map(newsRow).join("")}</ul>
-    ${limit < items.length ? `<p class="small" style="margin-top:8px"><a href="#/ai/buzz">See all ${items.length} headlines and the full buzz radar</a></p>` : ""}`;
+  const lane = (title, list) => (list.length ? `<h2>${title}</h2><ul class="rows news">${list.map(newsRow).join("")}</ul>` : "");
+  return lane("AI headlines", items.filter((x) => (x.l || "ai") === "ai")) + lane("Business and India", items.filter((x) => x.l === "biz"));
 }
 
 function radarSection(full) {
@@ -453,85 +463,48 @@ function radarSection(full) {
   </div>`;
 }
 
-function viewToday() {
-  const s = St.state();
-  const td = s.days[dayKey()] || { xp: 0 };
-  const goal = s.settings.goal;
-  const due = St.dueIds([...CARDS.keys()]).length;
-  const drop = currentDrop();
-  const dropDone = !!s.drops[drop.id];
-  const newLeft = St.newLeftToday();
-  const refreshed = FEED?.updated ? `, updated ${fmtClock(FEED.updated)}` : "";
-  show(`
-    <div class="dateline"><h1>${fmtDay(new Date())}</h1><span class="drop-tag">${esc(drop.label)}${refreshed}</span></div>
-    <section class="sheet hero" aria-label="Your daily XP">
-      ${runChart(14)}
-      <div class="hero-foot"><span><span class="mark">${td.xp}</span> of ${goal} XP today</span>${meter((td.xp / goal) * 100)}</div>
-    </section>
-    <div class="tiles">
-      <a class="tile pen-ink" href="#/study/due"><span>Due for review</span><span class="big">${due}</span><b>${due ? "Review now" : "All caught up"}</b></a>
-      ${setTile()}
-      <a class="tile pen-ai ${dropDone ? "done" : ""}" href="#/drop"><span>${esc(drop.label)}</span><span class="big">${drop.cards.length}</span><b>${dropDone ? "Collected" : "Fresh cards, +30 XP"}</b></a>
-      <a class="tile pen-pm" href="#/study/new"><span>Learn new</span><span class="big">${Math.min(newLeft, 10)}</span><b>${newLeft ? "Next new cards" : "Today's new cards done"}</b></a>
-    </div>
-    ${speakSection()}
-    ${practiceSection()}
-    ${programmesSection()}
-    ${newsSection(6)}
-    ${radarSection(false)}
-    ${wordsSection()}
-    <h2>Quick drills</h2>
-    <ul class="rows">
-      <li><a class="row pen-consult" href="#/interview"><div class="row-t">Speak mode: Big 4 interview practice</div><div class="row-d">Answer out loud against the clock, get a delivery check, then a score from Claude.</div></a></li>
-      <li><a class="row pen-data" href="#/study/${enc("qa:data")}"><div class="row-t">Interview questions</div><div class="row-d">Data and business analyst questions with model answers. Answer out loud, then check.</div></a></li>
-      <li><a class="row pen-soft" href="#/speak"><div class="row-t">Speak for 60 seconds</div><div class="row-d">A random topic and a timer. Practise answering on the spot without freezing.</div></a></li>
-      <li><a class="row pen-consult" href="#/drill/numbers"><div class="row-t">Numbers sprint</div><div class="row-d">Population, GDP, UPI, power, fuel: the figures every guesstimate starts from.</div></a></li>
-      <li><a class="row pen-mind" href="#/kims/1"><div class="row-t">Kim's game</div><div class="row-d">Study a set of objects, then pick them out. The spy-school drill for attention and memory.</div></a></li>
-      <li><a class="row pen-consult" href="#/drill/math"><div class="row-t">Case maths sprint</div><div class="row-d">10 generated questions: percentages, growth, breakeven, valuation, units.</div></a></li>
-      <li><a class="row pen-data" href="#/drill/data"><div class="row-t">Analytics maths sprint</div><div class="row-d">Funnels, A/B tests, sample sizes, margins of error, NPS, persistency and APE.</div></a></li>
-      <li><a class="row pen-saas" href="#/drill/saas"><div class="row-t">SaaS metrics sprint</div><div class="row-d">ARR bridges, NRR and GRR, CAC payback, magic number, burn multiple, Rule of 40 and pricing maths.</div></a></li>
-      <li><a class="row pen-pm" href="#/drill/pm"><div class="row-t">PM and Six Sigma formulas sprint</div><div class="row-d">Earned value, PERT, critical path, takt, Little's Law, DPMO, Cpk and more.</div></a></li>
-      <li><a class="row pen-consult" href="#/guess/new"><div class="row-t">Improvise a guesstimate</div><div class="row-d">A fresh market-sizing problem with a worked driver tree.</div></a></li>
-    </ul>`, "today", "pen-ink");
-}
-
 // ---------------------------------------------------------------- library
 function cardRow(c) {
   return `<li><a class="row ${PEN[c.track]}" href="#/card/${enc(c.id)}"><div class="row-t"><span>${esc(c.term)}</span>${tray(St.boxOf(c.id))}</div><div class="row-d">${esc(firstSentence(c.def, 150))}</div></a></li>`;
 }
 
+const groupRows = (track, name) => {
+  const ids = byLevel(BY_CAT.get(`${track}|${name}`) || []), src = enc(`cat:${track}:${name}`);
+  return `<div class="btnrow"><a class="btn ghost pen sm" href="#/study/${src}">Study these</a><a class="btn ghost pen sm" href="#/quiz/${src}">Quiz me</a></div><ul class="rows">${ids.map((id) => cardRow(CARDS.get(id))).join("")}</ul>`;
+};
+
+/** A subject's cards: grouped by category and closed until you open one, or a flat list while you search. */
 function libraryList(track) {
-  const cat = UI.cat[track];
   const q = UI.q[track].trim().toLowerCase();
-  let list = learnIds(track).map((id) => CARDS.get(id)).filter((c) => cat === "All" || c.cat === cat);
-  if (q) list = list.filter((c) => `${c.term} ${c.aka.join(" ")} ${c.def}`.toLowerCase().includes(q));
-  if (!list.length) return `<p class="empty">No terms match "${esc(UI.q[track])}". Try a shorter search or another category.</p>`;
-  return `<ul class="rows">${list.map(cardRow).join("")}</ul>`;
+  if (q) {
+    const list = learnIds(track).map((id) => CARDS.get(id)).filter((c) => `${c.term} ${c.aka.join(" ")} ${c.def}`.toLowerCase().includes(q));
+    return list.length ? `<ul class="rows">${list.map(cardRow).join("")}</ul>` : `<p class="empty">No terms match "${esc(UI.q[track])}". <a href="#/learn">Search every subject</a></p>`;
+  }
+  return catsOf(track).map((name) => {
+    const ms = St.mastery(BY_CAT.get(`${track}|${name}`) || []), open = UI.open[track] === name;
+    if (!ms.total) return "";
+    return `<details class="group ${PEN[track]}" data-track="${track}" data-group="${esc(name)}"${open ? " open" : ""}><summary><b>${esc(name)}</b><span class="small">${ms.m ? `${ms.m} of ${ms.total} mastered` : ms.l ? `${ms.l} of ${ms.total} started` : `${ms.total} cards`}</span></summary>${open ? groupRows(track, name) : ""}</details>`;
+  }).join("");
+}
+
+/** Groups fill in when they're opened, so a subject with 200 cards stays quick. */
+function onToggle(e) {
+  const d = e.target;
+  if (!d.matches?.("details.group")) return;
+  const { track, group } = d.dataset;
+  if (d.open) { UI.open[track] = group; if (!d.querySelector("ul")) d.insertAdjacentHTML("beforeend", groupRows(track, group)); } else if (UI.open[track] === group) delete UI.open[track];
 }
 
 function libraryHTML(track) {
-  const cat = UI.cat[track];
-  const ids = cat === "All" ? learnIds(track) : BY_CAT.get(`${track}|${cat}`) || [];
-  const ms = St.mastery(ids);
-  const src = cat === "All" ? `track:${track}` : `cat:${track}:${cat}`;
-  const due = St.dueIds(ids).length;
-  const chips = ["All", ...catsOf(track)].map((c) => {
-    const n = c === "All" ? learnIds(track).length : (BY_CAT.get(`${track}|${c}`) || []).length;
-    return `<button class="chip" aria-pressed="${c === cat}" data-act="cat" data-track="${track}" data-cat="${esc(c)}">${esc(c)} <span class="n">${n}</span></button>`;
-  }).join("");
+  const ids = learnIds(track), ms = St.mastery(ids), due = St.dueIds(ids).length, src = enc(`track:${track}`);
   return `
-    <div class="stats">
-      <div class="stat"><div class="v">${ms.m}</div><div class="k">mastered</div></div>
-      <div class="stat"><div class="v">${ms.l}</div><div class="k">learning</div></div>
-      <div class="stat"><div class="v">${ms.n}</div><div class="k">not started</div></div>
-    </div>
-    <div class="chips scroll" style="margin-top:14px">${chips}</div>
+    <p class="tally"><b>${ms.m}</b> mastered, <b>${ms.l}</b> learning, <b>${ms.n}</b> to go</p>
     <div class="btnrow">
-      <a class="btn pen" href="#/study/${enc(src)}">${due ? `Review ${due} due + learn` : "Study this set"}</a>
-      <a class="btn ghost pen" href="#/quiz/${enc(src)}">Quiz me</a>
+      <a class="btn pen" href="#/study/${src}">${due ? `Review ${due} due + learn` : "Study"}</a>
+      <a class="btn ghost pen" href="#/quiz/${src}">Quiz me</a>
     </div>
     <label class="sr-only" for="lib-search">Search terms</label>
-    <input id="lib-search" class="field" style="margin-top:14px" type="search" placeholder="Search ${learnIds(track).length} terms" value="${esc(UI.q[track])}" data-search="${track}" autocomplete="off">
+    <input id="lib-search" class="field" style="margin-top:14px" type="search" placeholder="Search ${ids.length} terms" value="${esc(UI.q[track])}" data-search="${track}" autocomplete="off">
     <div id="lib-list" style="margin-top:12px">${libraryList(track)}</div>`;
 }
 
@@ -585,18 +558,13 @@ function viewTrack(track, tab) {
   else if (tab === "buzz") {
     const srcs = (FEED?.sources || []).filter((x) => x.ok).map((x) => x.name);
     body = `${radarSection(true) || `<p class="sub">The buzz radar fills in after the first scheduled refresh.</p>`}
-      ${newsSection(60)}
+      ${newsSection()}
       ${srcs.length ? `<p class="small" style="margin-top:12px">Sources this refresh: ${esc(srcs.join(", "))}.</p>` : ""}`;
   } else if (tab === "drill") body = drillLauncher("pm");
-  show(`<h1>${esc(trackName(track))}</h1>${trackTabs(track, tab)}${body}`, track, PEN[track]);
+  show(`${CRUMB}<h1>${esc(trackName(track))}</h1>${trackTabs(track, tab)}${body}`, track, PEN[track]);
 }
 
-/** Consulting and B2B SaaS share the Consulting tab. */
-function saasSwitch(on) {
-  return `<nav class="switch" aria-label="Consulting or B2B SaaS">
-    <a href="#/consult" class="pen-consult" ${on === "consult" ? 'aria-current="page"' : ""}>Consulting</a>
-    <a href="#/saas" class="pen-saas" ${on === "saas" ? 'aria-current="page"' : ""}>B2B SaaS</a></nav>`;
-}
+const CRUMB = `<p class="crumb"><a href="#/learn">All subjects</a></p>`;
 
 const SAAS_FIELD = "B2B SaaS benchmarks";
 
@@ -607,7 +575,7 @@ function viewSaas(tab) {
   else if (tab === "drill") body = drillLauncher("saas");
   else if (tab === "bench") body = saasBenchHTML();
   else body = `<p class="sub">How subscription software companies grow, sell, price, keep customers and get valued: the metrics boards and investors use, go-to-market, pricing for the AI era, and selling SaaS in India.</p>${libraryHTML("saas")}`;
-  show(`${saasSwitch("saas")}<h1>${esc(trackName("saas"))}</h1>${trackTabs("saas", tab)}${body}`, "consult", PEN.saas);
+  show(`${CRUMB}<h1>${esc(trackName("saas"))}</h1>${trackTabs("saas", tab)}${body}`, "consult", PEN.saas);
 }
 
 function saasBenchHTML() {
@@ -647,7 +615,7 @@ function viewConsult(tab) {
   } else if (tab === "toolkit") body = libraryHTML("consult");
   else if (tab === "numbers") body = numbersHTML();
   else body = drillLauncher("math");
-  show(`${saasSwitch("consult")}<h1>Consulting</h1>${consultTabs(tab)}${body}`, "consult", "pen-consult");
+  show(`${CRUMB}<h1>Consulting</h1>${consultTabs(tab)}${body}`, "consult", "pen-consult");
 }
 
 // ---------------------------------------------------------------- card detail
@@ -715,7 +683,7 @@ function viewData(tab) {
   else if (tab === "interview") body = interviewHTML("data");
   else if (tab === "quiz") body = quizLauncher("data");
   else body = drillLauncher("data");
-  show(`<h1>${esc(trackName("data"))}</h1>${trackTabs("data", tab)}${body}`, "data", PEN.data);
+  show(`${CRUMB}<h1>${esc(trackName("data"))}</h1>${trackTabs("data", tab)}${body}`, "data", PEN.data);
 }
 
 const QA_BLURB = {
@@ -898,7 +866,7 @@ function viewSoft(tab) {
   else if (tab === "practice") body = practiceHTML();
   else if (tab === "learn") body = libraryHTML("soft");
   else body = quizLauncher("soft");
-  show(`${growthSwitch("soft")}<h1>${esc(trackName("soft"))}</h1>${trackTabs("soft", tab)}${body}`, "soft", PEN.soft);
+  show(`${CRUMB}<h1>${esc(trackName("soft"))}</h1>${trackTabs("soft", tab)}${body}`, "soft", PEN.soft);
 }
 
 function guidesHTML() {
@@ -1063,24 +1031,6 @@ function practiceHTML() {
     ${past.length ? `<details class="bk"><summary>Past reflections (${past.length})</summary>${past.map((d) => `<div class="refl"><div class="small">${esc(shortDate(d))}</div><div class="prose">${md(P.notes[d])}</div></div>`).join("")}</details>` : ""}`;
 }
 
-function practiceSection() {
-  if (!LIB.practice) return "";
-  const P = St.state().practice;
-  const picks = practiceToday();
-  const done = new Set(P.log[dayKey()] || []);
-  const n = picks.filter((p) => done.has(p.id)).length;
-  const lead = LIB.guides?.[0];
-  return `<h2>Soft-skills practice</h2>
-    <section class="sheet pen-edge pen-soft">
-      <div class="spread"><span class="kicker">Rung ${P.level}: ${esc(LIB.practice.ladder[P.level - 1].name)}</span><span class="small">${n} of ${picks.length} done today</span></div>
-      <ul class="mini-reps">${picks.map((p) => {
-        const d = done.has(p.id);
-        return `<li class="${d ? "done" : ""}"><a href="#/soft/practice">${esc(p.title)}</a><button class="btn ${d ? "ghost" : "ghost pen"} sm" data-act="practice-done" data-id="${esc(p.id)}" aria-label="Mark ${esc(p.title)} as done" ${d ? "disabled" : ""}>${d ? "Done" : "Done it"}</button></li>`;
-      }).join("")}</ul>
-      <p class="small" style="margin:8px 0 0"><a href="#/soft/practice">How to do each one</a>${lead ? `, or read <a href="#/guide/${enc(lead.id)}">${esc(lead.title.toLowerCase())}</a>` : ""}.</p>
-    </section>`;
-}
-
 function markPracticeDone(id) {
   const p = PRACTICE.get(id);
   if (!p) return;
@@ -1095,7 +1045,7 @@ function markPracticeDone(id) {
 
 function viewSpeak() {
   const prompts = LIB.practice?.prompts || [];
-  if (!prompts.length) return show(`<p class="empty">Speaking topics arrive with the next content update.</p>`, "soft", PEN.soft);
+  if (!prompts.length) return show(`<p class="empty">Speaking topics arrive with the next content update.</p>`, "practise", PEN.soft);
   if (UI.speak < 0 || UI.speak >= prompts.length) UI.speak = Math.floor(Math.random() * prompts.length);
   show(`<p class="small mt0"><a href="#/soft/practice">Daily practice</a></p>
     <h1>Speak for 60 seconds</h1>
@@ -1113,7 +1063,7 @@ function viewSpeak() {
       <li>Did you pause instead of saying "um"?</li>
       <li>Did you give one specific example?</li>
       <li>Did you finish cleanly, or trail off?</li>
-    </ul></div>`, "soft", PEN.soft);
+    </ul></div>`, "practise", PEN.soft);
 }
 
 function startSpeak() {
@@ -1156,9 +1106,8 @@ const SBC_KEY = "psai.sbc"; // the story bank's unlock code: this device only, n
 const SB_KEY = "psai.sb"; // the story bank as last opened, so it works offline: this device only, never exported
 const SB_URL = "data/stories.sealed.json"; // sealed in the private repository, opened here with the code
 const SB_TTL = 6 * 3600000;
-const SRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
 let SB = null; // { at, data }
-let SPX = null; // the take in progress: { qid, secs, t0, run, text, res, att, at, rated, rec, dictOn, base, fin, noDict }
+let SPX = null; // the take in progress: { qid, secs, t0, run, text, res, att, at, rated, rec, dictOn, noDict }
 
 const sbCode = () => { try { return localStorage.getItem(SBC_KEY) || ""; } catch { return ""; } };
 function sbCached() {
@@ -1219,29 +1168,17 @@ function spStatus(q) {
 }
 
 function consultTabs(tab) {
-  const tabs = [["interview", "Interview", "#/interview"], ["cases", "Cases"], ["guess", "Guesstimates"], ["numbers", "Numbers"], ["toolkit", "Toolkit"], ["math", "Case maths"]];
+  const tabs = [["cases", "Cases"], ["guess", "Guesstimates"], ["numbers", "Numbers"], ["toolkit", "Toolkit"], ["math", "Case maths"]];
   return `<nav class="tabs pen-consult" aria-label="Consulting sections">${tabs.map(([k, l, href]) => `<a href="${href || `#/consult/${k}`}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>`;
-}
-
-function speakSection() {
-  if (!spQs().length) return "";
-  const q = spNext();
-  const n = St.state().speak.att.length, due = spDue();
-  return `<section class="sheet pen-edge pen-consult sp-today">
-      <div class="spread"><h2 class="mt0">Speak mode</h2><span class="small">${due ? `${due} due · ` : ""}${n} answered</span></div>
-      <p class="sub">Big 4 interview practice: answer out loud against the clock, get an instant delivery check, then a score from Claude.</p>
-      ${q ? `<a class="btn pen wide" href="#/iq/${enc(q.id)}">Practise: ${esc(shortQ(q.q, 46))}</a>` : ""}
-      <p class="small" style="margin:8px 0 0"><a href="#/interview">All questions</a> · <a href="#/interview/stories">Your stories</a></p>
-    </section>`;
 }
 
 function viewInterview(tab) {
   sbRefresh();
-  const views = [["practise", "Practise"], ["stories", "Your stories"], ["history", "History"]];
-  const body = tab === "stories" ? storiesHTML() : tab === "history" ? historyHTML() : practiseHTML();
-  show(`${saasSwitch("consult")}<h1>Consulting</h1>${consultTabs("interview")}
-    <div class="chips sp-views">${views.map(([k, l]) => `<a class="chip pen-consult" href="#/interview/${k}" aria-current="${k === tab}">${l}</a>`).join("")}</div>
-    ${body}`, "consult", "pen-consult");
+  const views = [["mock", "Mock"], ["practise", "Questions"], ["stories", "Stories"], ["history", "History"]];
+  const body = tab === "stories" ? storiesHTML() : tab === "history" ? historyHTML() : tab === "practise" ? practiseHTML() : mockSetupHTML();
+  show(`<h1>Interview</h1>
+    <nav class="tabs pen-consult" aria-label="Interview sections">${views.map(([k, l]) => `<a href="#/interview/${k}" ${k === tab ? 'aria-current="page"' : ""}>${l}</a>`).join("")}</nav>
+    ${body}`, "interview", "pen-consult");
 }
 
 function practiseHTML() {
@@ -1274,6 +1211,7 @@ function practiseHTML() {
         <div class="stat"><div class="v">${spDue()}</div><div class="k">due again</div></div></div>
     </section>
     ${sbData() ? "" : `<p class="small" style="margin-top:10px"><a href="#/interview/stories">Unlock your story bank</a> to see your own stories and answer outlines next to each question.</p>`}
+    <h2>Written question banks</h2><ul class="rows">${["data", "saas"].filter((t) => qaIds(t).length).map((t) => `<li><a class="row ${PEN[t]}" href="#/${t}/interview"><div class="row-t"><span>${esc(trackName(t))}</span><span class="small">${qaIds(t).length} questions</span></div><div class="row-d">What each one tests, a model answer and likely follow-ups.</div></a></li>`).join("")}</ul>
     ${sets}`;
 }
 
@@ -1306,7 +1244,7 @@ function storiesHTML() {
 
 function historyHTML() {
   const s = St.state().speak;
-  if (!s.att.length) return `<p class="empty">Nothing yet. <a href="#/interview">Answer your first question</a> and it shows up here.</p>`;
+  if (!s.att.length) return `<p class="empty">Nothing yet. <a href="#/interview/practise">Answer your first question</a> and it shows up here.</p>`;
   const latest = new Map();
   for (const a of s.att) if (!latest.has(a.q)) latest.set(a.q, a);
   const weak = [...latest.values()].filter((a) => SPQ.has(a.q) && (a.r === 1 || (!a.r && a.score < 60))).slice(0, 6);
@@ -1327,7 +1265,7 @@ function historyHTML() {
 
 function viewSpeakQ(id) {
   const q = SPQ.get(id);
-  if (!q) return show(`<p class="empty">That question isn't in the library any more. <a href="#/interview">Back to Speak mode</a></p>`, "consult", "pen-consult");
+  if (!q) return show(`<p class="empty">That question isn't in the library any more. <a href="#/interview/practise">Back to the questions</a></p>`, "interview", "pen-consult");
   if (!SPX || SPX.qid !== id) { dictStop(); SPX = { qid: id, secs: 0, t0: 0, run: false, text: "", res: null, att: null, rated: false }; }
   sbRefresh();
   const mine = mineFor(q);
@@ -1335,7 +1273,7 @@ function viewSpeakQ(id) {
   const st = spStats()[id];
   const more = (title, html) => `<details class="sp-more"><summary>${title}</summary><div class="prose">${html}</div></details>`;
   const storyList = stories.map((s) => `<p><a href="#/story/${enc(s.id)}"><b>${esc(s.title)}</b></a><br>${inline(s.hook || "")}</p>`).join("");
-  show(`<p class="small mt0"><a href="#/interview">Speak mode</a> · ${esc(SP_SET_NAME[q.set] || "")}${q.firm ? ` · ${Sp.FIRMS[q.firm]}` : ""}${st ? ` · ${st.n} ${st.n === 1 ? "try" : "tries"}, best ${st.best}` : ""}</p>
+  show(`<p class="small mt0"><a href="#/interview/practise">Questions</a> · ${esc(SP_SET_NAME[q.set] || "")}${q.firm ? ` · ${Sp.FIRMS[q.firm]}` : ""}${st ? ` · ${st.n} ${st.n === 1 ? "try" : "tries"}, best ${st.best}` : ""}</p>
     <section class="sheet pen-edge pen-consult sp-q">
       <div class="kicker">Answer out loud · aim for ${Sp.mmss(q.secs)}</div>
       <p class="topic">${esc(q.q)}</p>
@@ -1346,12 +1284,12 @@ function viewSpeakQ(id) {
       ${q.link ? `<p class="small sp-hint"><a href="${esc(q.link)}">Work a full case first</a></p>` : ""}
       <div class="clock" id="sp-clock" role="timer" aria-live="off">${Sp.mmss(SPX.secs)}</div>
       <div class="btnrow"><button class="btn pen" id="sp-go" data-act="sp-start">Start the clock</button>
-        ${SRec && !SPX.noDict ? `<button class="btn ghost pen" id="sp-dict" data-act="sp-dict">${SPX.dictOn ? "Stop dictating" : "Dictate"}</button>` : ""}</div>
-      <label class="small sp-label" for="sp-text">Your answer: start the clock, then tap the mic on your keyboard and speak${SRec && !SPX.noDict ? " (or use Dictate)" : ""}.</label>
+        ${canDictate() && !SPX.noDict ? `<button class="btn ghost pen" id="sp-dict" data-act="sp-dict">${SPX.dictOn ? "Stop dictating" : "Dictate"}</button>` : ""}</div>
+      <label class="small sp-label" for="sp-text">Your answer: start the clock, then tap the mic on your keyboard and speak${canDictate() && !SPX.noDict ? " (or use Dictate)" : ""}.</label>
       <textarea class="field sp-text" id="sp-text" data-sptext rows="8" placeholder="Answer as if you're in the room. Lead with your point.">${esc(SPX.text)}</textarea>
       <div class="btnrow"><button class="btn pen" data-act="sp-check">Check my answer</button></div>
     </section>
-    <div id="sp-result">${SPX.res ? spResultHTML(q) : ""}</div>`, "consult", "pen-consult");
+    <div id="sp-result">${SPX.res ? spResultHTML(q) : ""}</div>`, "interview", "pen-consult");
   spSetGo();
   if (SPX.run) { spTick(); TICK = setInterval(spTick, 250); }
 }
@@ -1361,7 +1299,7 @@ function spResultHTML(q) {
   const items = r.checks.map((c) => `<li class="${c.status}"><b>${esc(c.label)}</b> <span>${esc(c.value)}</span><div class="small">${esc(c.tip)}</div></li>`).join("");
   const pace = r.pace ? `<li class="${r.pace.status}"><b>Pace</b> <span>${r.pace.wpm} words a minute</span><div class="small">${esc(r.pace.note)}</div></li>` : "";
   const rate = SPX.rated
-    ? `<div class="btnrow"><button class="btn pen" data-act="sp-next">Next question</button><a class="btn ghost" href="#/interview">All questions</a></div>`
+    ? `<div class="btnrow"><button class="btn pen" data-act="sp-next">Next question</button><a class="btn ghost" href="#/interview/practise">All questions</a></div>${nextUp("speak")}`
     : `<h2>How did it go?</h2><div class="rate">
         <button class="btn ghost" data-act="sp-rate" data-g="1">Needs work<small>again tomorrow</small></button>
         <button class="btn ghost" data-act="sp-rate" data-g="2">OK<small>in 3 days</small></button>
@@ -1414,59 +1352,28 @@ function spStop() {
   spSetGo();
 }
 
+const NO_DICT = "Dictation isn't available here. Tap the mic on your keyboard instead.";
 function dictStart() {
-  if (!SRec || !SPX || SPX.dictOn) return;
-  let rec;
-  try { rec = new SRec(); } catch { rec = null; }
-  if (!rec) { SPX.noDict = true; toast("Dictation isn't available here. Tap the mic on your keyboard instead.", 4000); return; }
-  rec.lang = "en-IN";
-  rec.continuous = true;
-  rec.interimResults = true;
-  const ta = document.getElementById("sp-text");
-  SPX.base = ta && ta.value.trim() ? ta.value.trim() + " " : "";
-  SPX.fin = "";
-  rec.onresult = (ev) => {
-    if (!SPX || SPX.rec !== rec) return;
-    let interim = "";
-    for (let i = ev.resultIndex; i < ev.results.length; i++) {
-      const res = ev.results[i];
-      if (res.isFinal) SPX.fin += res[0].transcript.trim() + " ";
-      else interim += res[0].transcript;
-    }
-    SPX.text = (SPX.base + SPX.fin + interim).replace(/\s+/g, " ").trimStart();
-    const el = document.getElementById("sp-text");
-    if (el) el.value = SPX.text;
-  };
-  rec.onerror = (ev) => {
-    if (!["not-allowed", "service-not-allowed", "audio-capture", "language-not-supported"].includes(ev.error)) return;
-    if (SPX) SPX.noDict = true;
-    dictStop();
-    document.getElementById("sp-dict")?.remove();
-    toast("Dictation isn't available here. Tap the mic on your keyboard instead.", 4000);
-  };
-  rec.onend = () => {
-    // Chrome stops listening after a pause: keep what it heard and listen again until you stop
-    if (!SPX || SPX.rec !== rec || !SPX.dictOn) return;
-    SPX.base = (SPX.base + SPX.fin).replace(/\s+/g, " ");
-    SPX.fin = "";
-    try { rec.start(); } catch { dictStop(); }
-  };
+  if (!canDictate() || !SPX || SPX.dictOn) return;
+  const take = SPX;
+  const rec = dictate({
+    before: document.getElementById("sp-text")?.value || "",
+    onText: (all) => { take.text = all; const el = document.getElementById("sp-text"); if (el && SPX === take) el.value = all; },
+    onEnd: (failed) => {
+      take.dictOn = false;
+      take.rec = null;
+      const b = document.getElementById("sp-dict");
+      if (failed) { take.noDict = true; b?.remove(); toast(NO_DICT, 4000); } else if (b) b.textContent = "Dictate";
+    },
+  });
+  if (!rec) { SPX.noDict = true; toast(NO_DICT, 4000); return; }
   SPX.rec = rec;
   SPX.dictOn = true;
-  try { rec.start(); } catch { dictStop(); return; }
   const b = document.getElementById("sp-dict");
   if (b) b.textContent = "Stop dictating";
   spStart(false);
 }
-function dictStop() {
-  if (!SPX) return;
-  const rec = SPX.rec;
-  SPX.dictOn = false;
-  SPX.rec = null;
-  try { rec?.stop(); } catch { /* already stopped */ }
-  const b = document.getElementById("sp-dict");
-  if (b) b.textContent = "Dictate";
-}
+const dictStop = () => SPX?.rec?.stop();
 
 function spCheck() {
   if (!SPX) return;
@@ -1518,7 +1425,7 @@ function spGoNext() {
 function viewStory(id) {
   const d = sbData();
   const s = d?.stories?.find((x) => x.id === id);
-  if (!s) return show(`<p class="empty">${d ? "That story isn't in your story bank any more." : "Your story bank isn't loaded on this device."} <a href="#/interview/stories">Your stories</a></p>`, "consult", "pen-consult");
+  if (!s) return show(`<p class="empty">${d ? "That story isn't in your story bank any more." : "Your story bank isn't loaded on this device."} <a href="#/interview/stories">Your stories</a></p>`, "interview", "pen-consult");
   const tags = new Set(s.tags || []);
   const best = spQs().filter((q) => (!q.firm || q.firm === spFirm()) && (q.tags || []).some((t) => tags.has(t)))
     .map((q, i) => [q, (q.tags || []).filter((t) => tags.has(t)).length, i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(([q]) => q);
@@ -1544,24 +1451,17 @@ function viewStory(id) {
     ${(s.numbers || []).length ? `<h2>Numbers to know</h2><div class="chips">${s.numbers.map((n) => `<span class="chip static">${esc(n)}</span>`).join("")}</div>` : ""}
     ${s.careful ? `<p class="sp-warn">${inline(s.careful)}</p>` : ""}
     ${(s.add || []).length ? `<h2>Fill in before you use it</h2><div class="prose">${list(s.add)}</div>` : ""}
-    ${best.length ? `<h2>Good for</h2><ul class="rows">${best.slice(0, 6).map((q) => `<li><a class="row pen-consult" href="#/iq/${enc(q.id)}"><div class="row-t"><span>${esc(q.q)}</span></div></a></li>`).join("")}</ul>` : ""}`, "consult", "pen-consult");
+    ${best.length ? `<h2>Good for</h2><ul class="rows">${best.slice(0, 6).map((q) => `<li><a class="row pen-consult" href="#/iq/${enc(q.id)}"><div class="row-t"><span>${esc(q.q)}</span></div></a></li>`).join("")}</ul>` : ""}`, "interview", "pen-consult");
 }
 
 // ---------------------------------------------------------------- mental strength
-function growthSwitch(on) {
-  return `<nav class="switch" aria-label="Soft skills, mental strength or mentalist">
-    <a href="#/soft" class="pen-soft" ${on === "soft" ? 'aria-current="page"' : ""}>Soft skills</a>
-    <a href="#/mind" class="pen-mind" ${on === "mind" ? 'aria-current="page"' : ""}>Mental strength</a>
-    <a href="#/mentalist" class="pen-mentalist" ${on === "mentalist" ? 'aria-current="page"' : ""}>Mentalist</a></nav>`;
-}
-
 function viewMind(tab) {
   let body;
   if (tab === "training") body = trainingHTML();
   else if (tab === "tools") body = toolsHTML();
   else if (tab === "learn") body = `<p class="sub">Techniques from the military, Stoic philosophy, sports psychology and memory research, each with the study behind it. No technique makes anyone unbeatable; together they make you steadier under pressure and quicker to recover.</p>${libraryHTML("mind")}`;
   else body = quizLauncher("mind");
-  show(`${growthSwitch("mind")}<h1>${esc(trackName("mind"))}</h1>${trackTabs("mind", tab)}${body}`, "soft", PEN.mind);
+  show(`${CRUMB}<h1>${esc(trackName("mind"))}</h1>${trackTabs("mind", tab)}${body}`, "soft", PEN.mind);
 }
 
 const PLAN = () => (LIB.mind?.days?.length ? LIB.mind : { blocks: [], days: [] });
@@ -1611,7 +1511,7 @@ function trainingHTML() {
     ? `<h3>You finished all ${P.days.length} days.</h3>
        <p class="sub">Keep what worked: a breathing reset before hard moments, an after-action review each week and an evening review. You can run the programme again; your reflections stay.</p>
        <div class="btnrow"><button class="btn ghost pen" data-act="plan-restart">Start again from day 1</button></div>`
-    : st.doneToday ? `<h3>Today's training is done.</h3><p class="sub" style="margin:0">Tomorrow: <b>${esc(next.title)}</b>. The tools are open any time.</p>` : "";
+    : st.doneToday ? `<h3>Today's training is done.</h3><p class="sub" style="margin:0">Tomorrow: <b>${esc(next.title)}</b>. The tools are open any time.</p>${nextUp("mind")}` : "";
   const blocks = P.blocks.map((b, i) => `<h3>${esc(b)}</h3><ul class="rows">${P.days.filter((d) => d.block === i).map((d) => {
     const status = M.done[d.n] ? "Done" : d.n === st.next ? (st.doneToday ? "Tomorrow" : "Today") : "";
     return `<li><a class="row pen-mind${M.done[d.n] ? " read" : ""}" href="#/mind/day/${d.n}"><div class="row-t"><span>${d.n}. ${esc(d.title)}</span>${status ? `<span class="small">${status}</span>` : ""}</div></a></li>`;
@@ -1634,20 +1534,6 @@ function viewPlanDay(n) {
   if (!d) return show(`<p class="empty">There's no day ${n}. <a href="#/mind">Back to the programme</a></p>`, "soft", PEN.mind);
   show(`<p class="small mt0"><a href="#/mind/training">The programme</a></p>${planDayHTML(d)}
     <div class="spread small" style="margin-top:12px">${n > 1 ? `<a href="#/mind/day/${n - 1}">Day ${n - 1}</a>` : "<span></span>"}${n < P.days.length ? `<a href="#/mind/day/${n + 1}">Day ${n + 1}</a>` : ""}</div>`, "soft", PEN.mind);
-}
-
-/** Today's day of both training programmes, one row each. */
-function programmesSection() {
-  const row = (name, pen, days, st, route) => {
-    if (!days.length) return "";
-    const d = st.finished ? null : days[st.next - 1];
-    const title = !d ? "All days done" : st.doneToday ? `Tomorrow: ${d.title}` : d.title;
-    const cta = !d ? `<a class="btn ghost pen sm" href="#/${route}">Open</a>` : st.doneToday ? `<span class="small">Done today</span>` : `<a class="btn pen sm" href="#/${route}/day/${d.n}">Day ${d.n}</a>`;
-    return `<li class="${pen}"><div><a href="#/${route}">${esc(name)}</a><b>${esc(title)}</b><span class="small">${st.count} of ${days.length} days${d?.time && !st.doneToday ? `, ${esc(d.time)}` : ""}</span></div>${cta}</li>`;
-  };
-  const mind = PLAN().days, ment = mentalistPlan().days;
-  const rows = row("Mentalist", "pen-mentalist", ment, St.planState(ment.length, "mentalist"), "mentalist") + row("Mental strength", "pen-mind", mind, St.planState(mind.length), "mind");
-  return rows ? `<h2>Training programmes</h2><ul class="progs sheet">${rows}</ul>` : "";
 }
 
 function toolsHTML() {
@@ -1702,7 +1588,7 @@ function viewBreathe(mode, mins) {
     </section>
     <h2>Tips</h2>
     <div class="prose"><ul>${B.tips.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>
-    <div class="chips">${cardChip(B.card)}${cardChip("mind:inverted-u-of-arousal")}</div>`, "soft", PEN.mind);
+    <div class="chips">${cardChip(B.card)}${cardChip("mind:inverted-u-of-arousal")}</div>`, "practise", PEN.mind);
 }
 
 function startBreathe() {
@@ -1808,7 +1694,7 @@ function viewKims(level) {
   show(`<p class="small mt0"><a href="#/mind/tools">Tools</a></p><h1>Kim's game</h1>
     <div class="chips">${[1, 2, 3].map((l) => `<a class="chip" href="#/kims/${l}" ${l === level ? 'aria-current="true"' : ""}>Level ${l}: ${KIMS_LEVELS[l].n}</a>`).join("")}</div>
     <section class="sheet pen-edge pen-mind kims" style="margin-top:12px">${body}</section>
-    <div class="chips" style="margin-top:12px">${cardChip("mind:kim-s-game")}${cardChip("mind:chunking-for-memory")}${cardChip("mind:memory-palace")}</div>`, "soft", PEN.mind);
+    <div class="chips" style="margin-top:12px">${cardChip("mind:kim-s-game")}${cardChip("mind:chunking-for-memory")}${cardChip("mind:memory-palace")}</div>`, "practise", PEN.mind);
   if (K.phase === "study") {
     TICK = setInterval(() => {
       const left = Math.max(0, K.end - Date.now());
@@ -1876,7 +1762,7 @@ function viewRecord(kind) {
       <p class="small">Saved on this device only, and included in exports. The first one each day earns 10 XP.</p>
     </section>
     <div class="chips" style="margin-top:12px">${cardChip(R.card)}${kind === "abc" ? cardChip("mind:thinking-traps") : cardChip("pm:lessons-learned")}</div>
-    ${past ? `<h2>Saved (${recs.length})</h2>${past}` : ""}`, "soft", PEN.mind);
+    ${past ? `<h2>Saved (${recs.length})</h2>${past}` : ""}`, "practise", PEN.mind);
 }
 
 function saveRecord(kind) {
@@ -2158,7 +2044,7 @@ function newCardsMixed(limit) {
 
 function idsForStudy(src) {
   const newLeft = St.newLeftToday();
-  if (src === "due") return St.dueIds([...CARDS.keys()]).slice(0, 50);
+  if (src === "due") return St.dueIds([...CARDS.keys()]).slice(0, reviewCap());
   if (src === "new") return newCardsMixed(Math.min(10, newLeft));
   if (src === "more") return newCardsMixed(5);
   if (src === "drop") return currentDrop().cards.slice();
@@ -2211,7 +2097,7 @@ function viewStudy(src) {
       <div class="score-big">${known}/${firsts.length}</div>
       <p>Known on the first pass. ${missed ? `${missed} card${missed > 1 ? "s" : ""} will come back in your reviews soon.` : "Clean sweep."}</p>
       ${S.dropMsg || ""}<p class="small">XP this session: +${gained}</p>
-      <div class="btnrow"><a class="btn" href="#/today">Back to Today</a><button class="btn ghost" data-act="restart">Study again</button></div></div>`, "today");
+      <div class="btnrow"><a class="btn ghost" href="#/today">Back to Today</a><button class="btn ghost" data-act="restart">Study again</button></div></div>${nextUp(src === "due" ? "review" : ["new", "drop", "more"].includes(src) ? "fresh" : "")}`, "today");
   }
   const c = CARDS.get(S.ids[S.i]);
   const tab = c.track;
@@ -2367,15 +2253,6 @@ function setPuzzle() {
   return g ? { g, gen: false } : null;
 }
 
-function setTile() {
-  const st = St.ensureSet(buildSet);
-  if (!st.total) return `<a class="tile pen-consult" href="#/daily"><span>Daily set</span><span class="big">…</span><b>Loading</b></a>`;
-  const left = st.total - st.answered + (st.puzzle && !st.guess ? 1 : 0);
-  if (st.done) return `<a class="tile pen-consult done" href="#/daily"><span>Daily set ${st.n}</span><span class="big">${st.score}/${st.total}</span><b>Done. New set tomorrow</b></a>`;
-  const note = st.carried ? "Carried over: finish to unlock today's" : st.answered ? "to go" : `${st.total} questions and a puzzle`;
-  return `<a class="tile pen-consult hot" href="#/daily"><span>Daily set ${st.n}</span><span class="big">${left}</span><b>${note}</b></a>`;
-}
-
 function viewDaily() {
   const finishedHere = SESSION?.kind === "set" && SESSION.finished && SESSION.n === St.state().sets.n;
   const st = finishedHere ? St.setState() : St.ensureSet(buildSet);
@@ -2416,7 +2293,7 @@ function viewDaily() {
       <p>Set complete: +50 XP.${D.score >= 8 ? " Strong set." : D.score >= 5 ? " Solid: the misses are in your review queue." : " Worth reviewing the misses."}</p>
       ${next}
       <div class="btnrow">${S.mistakes.length ? `<a class="btn ghost" href="#/study/mistakes">Study the ${S.mistakes.length} you missed</a>` : ""}<a class="btn ghost" href="#/today">Back to Today</a></div>
-    </section>
+    </section>${nextUp("set")}
     ${P ? `<h2>The puzzle</h2><p class="sub">${esc(guessMeta(P.g, P.gen).title)}</p>${guessResultHTML(P.g, P.gen, S.result, S.approach)}` : ""}
     <h2>Want more today?</h2>
     <ul class="rows">
@@ -2475,7 +2352,7 @@ function finishSummary(title, extra, tab, pen) {
       ${S.mistakes.length ? `<a class="btn" href="#/study/mistakes">Study the ${S.mistakes.length} you missed</a>` : ""}
       <button class="btn ghost" data-act="restart">Go again</button>
       <a class="btn ghost" href="#/today">Back to Today</a>
-    </div></div>`, tab, pen);
+    </div></div>${nextUp()}`, tab, pen);
 }
 
 function viewQuiz(src) {
@@ -2557,7 +2434,7 @@ const CASE_FLOW = [
 
 function viewCase(id) {
   const c = LIB.cases.find((x) => x.id === id);
-  if (!c) return show(`<p class="empty">Case not found.</p>`, "consult", "pen-consult");
+  if (!c) return show(`<p class="empty">Case not found.</p>`, "practise", "pen-consult");
   if (!SESSION || SESSION.kind !== "case" || SESSION.src !== id) SESSION = { kind: "case", src: id, step: 0, notes: {}, t0: Date.now(), rated: false };
   const S = SESSION;
   const flow = CASE_FLOW.filter(([k]) => c[k]);
@@ -2585,7 +2462,7 @@ function viewCase(id) {
   show(`<p class="small mt0"><a href="#/consult/cases">Back to cases</a></p>
     <h1>${esc(c.title)}</h1>
     <div class="meta pen-consult">${[c.type, c.firm, `${c.time || 25} min`, ["", "Warm-up", "Interview level", "Stretch"][c.lvl]].filter(Boolean).map((t) => `<span class="chip static">${esc(t)}</span>`).join("")}</div>
-    ${shown}${action}`, "consult", "pen-consult");
+    ${shown}${action}`, "practise", "pen-consult");
 }
 
 // ---------------------------------------------------------------- guesstimates
@@ -2639,13 +2516,13 @@ function viewGuess(id) {
   }
   const S = SESSION;
   const g = S.item;
-  if (!g) return show(`<p class="empty">Guesstimate not found.</p>`, "consult", "pen-consult");
+  if (!g) return show(`<p class="empty">Guesstimate not found.</p>`, "practise", "pen-consult");
   const body = !S.result ? guessFormHTML(g, gen, S)
     : `${guessResultHTML(g, gen, S.result, S.approach)}
       <div class="btnrow">${gen ? `<button class="btn pen" data-act="guess-new">Another guesstimate</button>` : `<a class="btn pen" href="#/guess/new">Improvise a new one</a>`}<a class="btn ghost" href="#/consult/guess">All guesstimates</a></div>`;
   show(`<p class="small mt0"><a href="#/consult/guess">Back to guesstimates</a></p>
     <div class="kicker pen-consult">${gen ? "Improvised" : esc(g.type || "Guesstimate")}</div>
-    <h1>${esc(guessMeta(g, gen).title)}</h1>${body}`, "consult", "pen-consult");
+    <h1>${esc(guessMeta(g, gen).title)}</h1>${body}`, "practise", "pen-consult");
 }
 
 // ---------------------------------------------------------------- me
@@ -2654,47 +2531,52 @@ function viewMe() {
   const li = St.levelInfo();
   const all = [...CARDS.keys()];
   const ms = St.mastery(all);
-  const acc = s.quiz.n ? Math.round((s.quiz.ok / s.quiz.n) * 100) + "%" : "–";
   const bars = TRACKS.map((t) => {
     const m = St.mastery(BY_TRACK[t]);
     const cats = catsOf(t).map((c) => { const cm = St.mastery(BY_CAT.get(`${t}|${c}`) || []); return `<div class="bar"><div class="bar-h"><span>${esc(c)}</span><span>${cm.m}/${cm.total}</span></div>${meter((cm.m / Math.max(1, cm.total)) * 100)}</div>`; }).join("");
-    return `<details class="${PEN[t]}"><summary class="bar"><div class="bar-h"><span><b>${esc(trackName(t))}</b></span><span>${m.m}/${m.total} mastered, ${m.l} learning</span></div>${meter((m.m / Math.max(1, m.total)) * 100)}</summary><div style="padding-left:12px">${cats}</div></details>`;
+    return `<details class="${PEN[t]}"><summary class="bar"><div class="bar-h"><span><b>${esc(trackName(t))}</b></span><span>${m.m}/${m.total} mastered</span></div>${meter((m.m / Math.max(1, m.total)) * 100)}</summary><div style="padding-left:12px">${cats}</div></details>`;
   }).join("");
-  const badges = St.BADGES.map((b) => `<div class="badge${s.badges[b.id] ? " got" : ""} pen-ai"><b>${esc(b.name)}</b>${esc(b.desc)}</div>`).join("");
+  const badge = (b) => `<div class="badge${s.badges[b.id] ? " got" : ""} pen-ai"><b>${esc(b.name)}</b>${esc(b.desc)}</div>`;
+  const got = St.BADGES.filter((b) => s.badges[b.id]), todo = St.BADGES.filter((b) => !s.badges[b.id]);
   const ladder = St.TITLES.map((t, i) => {
     const lvl = i + 1;
     const cls = lvl < li.level ? "got" : lvl === li.level ? "now" : "";
     return `<li class="${cls}"><span>Level ${lvl}: ${esc(t)}</span><span>${fmtIN(St.LEVELS[i], 0)} XP</span></li>`;
   }).join("");
+  // what you've done so far: only things that have happened, each a link to more of the same
+  const n = (x, one, many = `${one}s`) => `${fmtIN(x, 0)} ${x === 1 ? one : many}`;
+  const P = PLAN().days.length, M = mentalistPlan().days.length;
+  const done = [
+    [Object.keys(s.sets.hist).length, (x) => n(x, "daily set"), "#/daily"],
+    [s.mocks.length, (x) => n(x, "mock interview"), "#/interview"],
+    [s.speak.att.length, (x) => `${n(x, "answer")} out loud`, "#/interview/history"],
+    [Object.keys(s.cases).length, (x) => `${x} of ${LIB.cases.length} cases`, "#/consult/cases"],
+    [s.guessHits || 0, (x) => `${n(x, "guesstimate")} within 2×`, "#/consult/guess"],
+    [St.planState(M, "mentalist").count, (x) => `${x} of ${M} mentalist days`, "#/mentalist"],
+    [Object.keys(s.mentalist.shows).length, (x) => `${n(x, "piece")} performed`, "#/mentalist/show"],
+    [St.planState(P).count, (x) => `${x} of ${P} mental strength days`, "#/mind"],
+    [s.mind.breaths, (x) => n(x, "breathing session"), "#/mind/tools"],
+    [Object.values(s.practice.log).filter((l) => l.length).length, (x) => `${n(x, "day")} of soft-skills practice`, "#/soft/practice"],
+    [Object.keys(s.guides).length, (x) => `${x} of ${(LIB.guides || []).length} guides read`, "#/soft/guides"],
+    [s.thoughts.list.filter((t) => t.ins).length, (x) => `${n(x, "thought")} with insights`, "#/thoughts"],
+  ].filter(([x]) => x > 0).map(([x, say, href]) => `<a class="chip pen-ink" href="${href}">${esc(say(x))}</a>`).join("");
   const sel = (key, opts) => `<select class="field" data-setting="${key}">${opts.map(([v, l]) => `<option value="${v}" ${String(s.settings[key]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
-  show(`<h1>Your progress</h1>
-    <section class="sheet pen-edge pen-ai">
-      <div class="kicker">Level ${li.level}</div>
-      <h2 class="mt0">${esc(li.title)}</h2>
-      ${meter((li.into / li.span) * 100)}
-      <p class="small" style="margin:6px 0 0">${fmtIN(li.span - li.into, 0)} XP to level ${li.level + 1}. Total ${fmtIN(s.xp, 0)} XP.</p>
-    </section>
+  show(`<h1>${esc(li.title)}</h1>
+    <p class="sub" style="margin-bottom:8px">Level ${li.level}. ${fmtIN(li.span - li.into, 0)} XP to level ${li.level + 1}.</p>${meter((li.into / li.span) * 100)}
     <div class="stats pen-ai">
-      <div class="stat"><div class="v">${St.streakNow()}</div><div class="k">day streak (best ${s.streak.best})</div></div>
-      <div class="stat"><div class="v">${ms.m}</div><div class="k">cards mastered of ${all.length}</div></div>
-      <div class="stat"><div class="v">${acc}</div><div class="k">quiz accuracy</div></div>
-      <div class="stat"><div class="v">${Object.keys(s.cases).length}</div><div class="k">cases done of ${LIB.cases.length}</div></div>
-      <div class="stat"><div class="v">${s.guessHits || 0}</div><div class="k">guesstimates within 2×</div></div>
-      <div class="stat"><div class="v">${Object.keys(s.sets.hist).length}</div><div class="k">daily sets finished</div></div>
-      <div class="stat"><div class="v">${s.streak.freezes}</div><div class="k">streak freezes (earn one per 7 days)</div></div>
-      <div class="stat pen-soft"><div class="v">${Object.values(s.practice.log).filter((l) => l.length).length}</div><div class="k">days of soft-skills practice</div></div>
-      <div class="stat pen-soft"><div class="v">${s.practice.level}/${LIB.practice?.ladder?.length || 6}</div><div class="k">conversation ladder rung</div></div>
-      <div class="stat pen-soft"><div class="v">${Object.keys(s.guides).length}/${(LIB.guides || []).length}</div><div class="k">guides read</div></div>
-      <div class="stat pen-mind"><div class="v">${St.planState(PLAN().days.length).count}/${PLAN().days.length}</div><div class="k">mental strength programme days</div></div>
-      <div class="stat pen-mind"><div class="v">${s.mind.breaths}</div><div class="k">breathing sessions</div></div>
-      <div class="stat pen-mentalist"><div class="v">${St.planState(mentalistPlan().days.length, "mentalist").count}/${mentalistPlan().days.length}</div><div class="k">mentalist programme days</div></div>
-      <div class="stat pen-ink"><div class="v">${s.thoughts.list.filter((t) => t.ins).length}</div><div class="k">thoughts with insights</div></div>
+      <div class="stat"><div class="v">${St.streakNow()}</div><div class="k">day streak, best ${s.streak.best}${s.streak.freezes ? `, ${n(s.streak.freezes, "freeze")} saved` : ""}</div></div>
+      <div class="stat"><div class="v">${ms.m}</div><div class="k">cards mastered of ${fmtIN(all.length, 0)}</div></div>
+      <div class="stat"><div class="v">${fmtIN(s.xp, 0)}</div><div class="k">XP in all</div></div>
     </div>
+    ${done ? `<div class="chips" style="margin-top:12px">${done}</div>` : ""}
+    <h2>Where you stand</h2>${standingHTML()}
     <h2>Last 30 days</h2><section class="sheet hero">${runChart(30)}</section>
-    <h2>Mastery</h2><div class="bars">${bars}</div>
-    <h2>Badges</h2><div class="badges">${badges}</div>
-    <h2>Promotion track</h2><ul class="ladder">${ladder}</ul>
+    <h2>Cards by subject</h2><div class="bars">${bars}</div>
+    <h2>Badges: ${got.length} of ${St.BADGES.length}</h2>${got.length ? `<div class="badges">${got.map(badge).join("")}</div>` : `<p class="sub">Your first one comes with 10 XP.</p>`}
+    <details class="bk"><summary>Still to earn (${todo.length})</summary><div class="badges">${todo.map(badge).join("")}</div></details>
+    <details class="bk"><summary>All levels</summary><ul class="ladder">${ladder}</ul></details>
     <h2>Settings</h2>
+    <label class="lab" for="set-min">Time a day for today's page</label>${sel("minutes", [[15, "15 minutes"], [30, "30 minutes"], [45, "45 minutes"], [60, "An hour"]]).replace("<select", '<select id="set-min"')}
     <label class="lab" for="set-goal">Daily XP goal</label>${sel("goal", [[30, "30 XP (light)"], [60, "60 XP (steady)"], [100, "100 XP (serious)"], [150, "150 XP (intense)"]]).replace("<select", '<select id="set-goal"')}
     <label class="lab" for="set-new">New cards per day</label>${sel("newPerDay", [[10, "10"], [15, "15"], [25, "25"], [40, "40"]]).replace("<select", '<select id="set-new"')}
     <label class="lab" for="set-theme">Theme</label>${sel("theme", [["auto", "Match my device"], ["light", "Light (case pad)"], ["dark", "Dark (night pad)"]]).replace("<select", '<select id="set-theme"')}
@@ -2723,7 +2605,7 @@ function onClick(e) {
   if (!el) return;
   const act = el.dataset.act;
   const S = SESSION;
-  if (mentalistClick(act, el)) return;
+  if (homeClick(act, el) || mentalistClick(act, el) || mockClick(act, el)) return;
   switch (act) {
     case "practice-done": markPracticeDone(el.dataset.id); break;
     case "practice-swap": swapPractice(Number(el.dataset.slot)); break;
@@ -2861,15 +2743,14 @@ function onClick(e) {
       const ok = i === it.ans;
       if (ok) S.score++;
       else if (it.cardId) S.mistakes.push(it.cardId);
-      if (S.kind === "drill" || it.drill) St.recordDrill(ok);
-      else St.recordAnswer(ok, { cardId: it.cardId, lvl: it.lvl });
+      if (S.kind === "drill" || it.drill) St.recordDrill(ok, it.track);
+      else St.recordAnswer(ok, { cardId: it.cardId, lvl: it.lvl, track: it.track });
       if (S.kind === "set") St.answerSet(S.i, i, ok);
       render();
       break;
     }
     case "next": if (S && "items" in S) { S.i++; S.picked = null; render(); window.scrollTo({ top: 0 }); } break;
     case "restart": SESSION = null; render(); break;
-    case "cat": UI.cat[el.dataset.track] = el.dataset.cat; render(); break;
     case "topic": UI.topic[el.dataset.set] = el.dataset.topic; render(); break;
     case "inbox-send": sendInbox(); break;
     case "inbox-open": openIssueForm(el.dataset.terms.split("\n"), el.dataset.track || "auto", ""); break;
@@ -2964,7 +2845,7 @@ function onClick(e) {
 
 function onInput(e) {
   const t = e.target;
-  if (mentalistInput(t)) return;
+  if (homeInput(t) || mentalistInput(t) || mockInput(t)) return;
   if (t.dataset.search) {
     UI.q[t.dataset.search] = t.value;
     const box = document.getElementById("lib-list");
@@ -3070,13 +2951,23 @@ async function boot() {
   indexLibrary();
   initMentalist({
     show, esc, inline, md, chip: cardChip, shortDate, toast, render, lib: () => LIB, session: () => SESSION, setSession: (s) => { SESSION = s; },
-    every: (ms, fn) => { TICK = setInterval(fn, ms); }, numbers: () => numberPool(""), switcher: growthSwitch, tabs: trackTabs, library: libraryHTML, quiz: quizLauncher,
+    every: (ms, fn) => { TICK = setInterval(fn, ms); }, next: nextUp, numbers: () => numberPool(""), switcher: () => CRUMB, tabs: trackTabs, library: libraryHTML, quiz: quizLauncher,
+  });
+  initHome({
+    show, esc, render, ui: UI, pen: PEN, tracks: TRACKS, trackName, trackShort: TRACK_SHORT, subjectHome: TRACK_HOME, lib: () => LIB, feed: () => FEED,
+    card: (id) => CARDS.get(id), cardIds: () => [...CARDS.keys()], learnIds, shortTerm, firstSentence, shortDate, fmtDay, newsRow, drop: currentDrop, words: wordsSection,
+    setState: () => St.ensureSet(buildSet), nextQuestion: () => (spQs().length ? spNext() : null), shortQ, practice: practiceToday,
+  });
+  initMock({
+    show, esc, inline, md, meter, toast, render, lib: () => LIB, session: () => SESSION, setSession: (x) => { SESSION = x; },
+    every: (ms, fn) => { TICK = setInterval(fn, ms); }, claude: (prompt) => openExternal(Sp.claudeUrl(prompt)), next: nextUp,
   });
   St.onChange(onStore);
   St.checkBadges();
   renderHeader();
   window.addEventListener("hashchange", render);
   document.addEventListener("click", onClick);
+  document.addEventListener("toggle", onToggle, true);
   document.addEventListener("input", onInput);
   document.addEventListener("change", onChangeEvt);
   document.addEventListener("keydown", onKey);

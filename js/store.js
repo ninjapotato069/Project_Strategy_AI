@@ -33,9 +33,15 @@ function fresh() {
     thoughts: { list: [], x: {}, gone: [] },
     // daily sets: a new set each day, but only once the one before is finished
     sets: { n: 0, at: null, items: [], puzzle: null, ans: [], score: 0, guess: null, done: null, seenQ: [], seenN: [], seenG: [], hist: {} },
+    // the last 30 answers per subject, newest last ("1101…"), to show where you stand
+    skill: {},
+    // today's page: the steps chosen for the day, so the list doesn't reshuffle while you work
+    page: null,
+    // mock interviews, newest first
+    mocks: [], mx: {},
     // Speak mode: interview answers spoken out loud (newest first), per-question review boxes, the firm being practised for
     speak: { att: [], q: {}, firm: "" },
-    settings: { goal: 60, theme: "auto", newPerDay: 15 },
+    settings: { goal: 60, theme: "auto", newPerDay: 15, minutes: 30 },
   };
 }
 
@@ -297,7 +303,8 @@ export function rate(id, grade) {
   const t = today();
   t.n++;
   if (grade !== "again") t.ok++;
-  if (isNew) t.nw++;
+  if (isNew) t.nw++; else t.rv = (t.rv || 0) + 1;
+  logSkill(id.split(":")[0], grade !== "again");
   award(grade === "good" ? 5 : grade === "hard" ? 3 : 1, "card");
   return c;
 }
@@ -321,8 +328,17 @@ export function mastery(ids) {
 }
 
 // ---------- answers, cases, guesses, drills ----------
-export function recordAnswer(correct, { cardId = null, lvl = 1, kind = "quiz" } = {}) {
+const SKILL_KEEP = 30;
+/** Remember the last 30 results per subject ("custom" cards belong to AI). */
+function logSkill(track, ok) {
+  const t = track === "custom" ? "ai" : track;
+  if (!t || !/^[a-z]+$/.test(t)) return;
+  S.skill[t] = ((S.skill[t] || "") + (ok ? "1" : "0")).slice(-SKILL_KEEP);
+}
+
+export function recordAnswer(correct, { cardId = null, lvl = 1, kind = "quiz", track = "" } = {}) {
   const now = Date.now();
+  logSkill(track || String(cardId || "").split(":")[0], correct);
   const t = today();
   t.n++;
   if (correct) t.ok++;
@@ -342,8 +358,9 @@ export function recordAnswer(correct, { cardId = null, lvl = 1, kind = "quiz" } 
   award(correct ? (lvl >= 3 ? 15 : 10) : 2, kind);
 }
 
-export function recordDrill(correct) {
+export function recordDrill(correct, track = "") {
   S.drills.n++;
+  logSkill(track, correct);
   if (correct) S.drills.ok++;
   const t = today();
   t.n++;
@@ -801,6 +818,9 @@ export const BADGES = [
   { id: "numbers9", name: "Know your numbers", desc: "Score 9 or more in a Numbers sprint", test: (s) => (s.drills?.best?.numbers?.score || 0) >= 9 },
   { id: "saas50", name: "SaaS fluent", desc: "Master half of the B2B SaaS track", test: (s, l) => trackShare(s, l, "saas") >= 0.5 },
   { id: "saas9", name: "Board-ready", desc: "Score 9 or more in a SaaS metrics sprint", test: (s) => (s.drills?.best?.saas?.score || 0) >= 9 },
+  { id: "mock1", name: "In the chair", desc: "Finish a mock interview", test: (s) => (s.mocks || []).length >= 1 },
+  { id: "mock5", name: "Regular candidate", desc: "Finish 5 mock interviews", test: (s) => (s.mocks || []).length >= 5 },
+  { id: "mock80", name: "Offer-ready", desc: "Score 80 or more in a full mock interview", test: (s) => (s.mocks || []).some((m) => m.kind === "full" && !m.open && m.total >= 80) },
   { id: "speak10", name: "On the record", desc: "Answer 10 interview questions out loud in Speak mode", test: (s) => (s.speak?.att || []).length >= 10 },
   { id: "speak5", name: "Story-ready", desc: "Nail 5 different behavioural questions in Speak mode", test: (s, l) => speakNailed(s, l) >= 5 },
 ];
@@ -818,6 +838,30 @@ export function checkBadges() {
       emit({ type: "badge", badge: b });
     }
   }
+}
+
+// ---------- today's page ----------
+export function setPage(page) { S.page = page; save(); }
+
+// ---------- mock interviews ----------
+const MOCK_KEEP = 30, MOCK_XP = { full: 60, quick: 30 };
+/** Save a finished interview. Full marks of XP for the first two a day. Returns the XP earned. */
+export function mockSave(m) {
+  if (S.mocks.some((x) => x.id === m.id)) return 0;
+  S.mocks.unshift(m);
+  S.mocks.length = Math.min(S.mocks.length, MOCK_KEEP);
+  const xp = capPerDay(S.mx, 2) ? MOCK_XP[m.kind] || 30 : 0;
+  if (xp) award(xp, "mock"); else { save(); checkBadges(); }
+  emit({ type: "mock" });
+  return xp;
+}
+export function mockUpdate(id, patch) {
+  const m = S.mocks.find((x) => x.id === id);
+  if (!m) return false;
+  Object.assign(m, patch);
+  save();
+  checkBadges();
+  return true;
 }
 
 // ---------- speak mode (interview answers out loud) ----------

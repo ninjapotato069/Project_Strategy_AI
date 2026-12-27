@@ -56,7 +56,7 @@ class RefreshTest(unittest.TestCase):
         feed = self.run_refresh()
         self.assertEqual(set(feed), {"v", "updated", "drops", "news", "buzz", "sources"})
         titles = [n["t"] for n in feed["news"]]
-        self.assertTrue(any("MCP server" in t for t in titles))
+        self.assertFalse(any("MCP server" in t for t in titles), "Show HN posts aren't headlines, though they still count towards the radar")
         self.assertFalse(any("woodworking" in t for t in titles), "off-topic story should be filtered")
         self.assertFalse(any("sourdough" in t for t in titles), "off-topic blog post should be filtered")
         lib_ids = {c["id"] for c in json.loads((self.tmp / "library.json").read_text())["cards"]}
@@ -71,6 +71,36 @@ class RefreshTest(unittest.TestCase):
         self.assertIn("ai:model-context-protocol-mcp", [h["id"] for h in feed["buzz"]["hot"]])
         self.assertIn("FlowBench", [e["term"] for e in feed["buzz"]["emerging"]])
         self.assertIn("OpenAI", [o["name"] for o in feed["buzz"]["orgs"]])
+
+    def test_business_headlines_have_their_own_lane(self):
+        feed = self.run_refresh()
+        biz = [n for n in feed["news"] if n["l"] == "biz"]
+        self.assertEqual(len(biz), 1, [n["t"] for n in biz])
+        self.assertIn("Quick-commerce firms", biz[0]["t"], "one headline per story; no stock tips, no festivals")
+        self.assertTrue(all(n["l"] in ("ai", "biz") for n in feed["news"]))
+        self.assertFalse({"XYZQ", "NCLAT"} & {e["term"] for e in feed["buzz"]["emerging"]}, "business acronyms stay out of the AI radar")
+        again = self.run_refresh(NOW + 6 * 3600)  # read back from the archive
+        self.assertEqual([n["l"] for n in again["news"] if n["s"] == "Mint Companies"], ["biz"])
+
+    def test_headlines_are_varied_and_free_of_noise(self):
+        refresh = load_refresh()
+        def item(t, s="Hacker News", pop=3.0, l=None, age=1):
+            return {"h": t[:10] + s, "t": t, "u": "https://example.com/" + str(abs(hash(t))), "s": s, "ts": NOW - age * 3600, "pop": pop, "w": 1.0,
+                    "terms": [], "models": [], "orgs": [], **({"l": l} if l else {})}
+        items = [item(t, pop=9) for t in ("OpenAI cuts prices for agents", "DeepSeek opens its training data", "GPU rentals fall to a two-year low",
+                 "Courts test an AI judge in Estonia", "Why LLM evals keep breaking", "A robot learns to fold laundry with AI", "Nvidia backs a chip rival")]
+        items += [item("Show HN: I built an AI calendar"), item("Ask HN: which LLM do you use?"), item("Tell HN: AI ate my homework"),
+                  item("Anthropic ships a new Claude model", "TechCrunch", 1.0), item("New Claude model ships from Anthropic", "The Verge", 1.0),
+                  item("See the data behind our investigation of deaths at the border", "MIT Technology Review", 1.0),
+                  item("Why AI agents still fail at simple jobs", "MIT Technology Review", 1.0), item("Pelican brass band carols", "Simon Willison", 1.0)]
+        news = refresh.choose_news(items, NOW, refresh.is_ai)
+        titles = [n["t"] for n in news]
+        self.assertFalse([t for t in titles if " HN:" in t], "no community posts")
+        self.assertEqual(sum(n["s"] == "Hacker News" for n in news), 5, "capped")
+        self.assertGreaterEqual(len({n["s"] for n in news[:3]}), 2, "the first three come from different places")
+        self.assertEqual(sum("Claude model" in t for t in titles), 1, "one headline per story")
+        self.assertFalse([t for t in titles if "border" in t or "Pelican" in t], "broad feeds: only stories about AI")
+        self.assertIn("Why AI agents still fail at simple jobs", titles)
 
     def test_same_slot_keeps_drop_and_next_slot_rotates(self):
         first = self.run_refresh()

@@ -1,7 +1,7 @@
 {
   "name": "Project Strategy AI",
   "short_name": "Strategy AI",
-  "description": "Daily, gamified prep for AI, strategy consulting, and PM and Lean Six Sigma interviews.",
+  "description": "Daily, gamified prep for AI, consulting, SaaS, data and PM interviews, with scored mock interviews.",
   "start_url": "./#/today",
   "scope": "./",
   "display": "standalone",

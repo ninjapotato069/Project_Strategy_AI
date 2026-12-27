@@ -74,7 +74,7 @@ function trainingHTML() {
   const lead = st.finished
     ? `<h3>You finished all ${P.days.length} days.</h3><p class="sub">Keep your three weekly habits going, and use the gym to stay sharp. You can run the programme again; your notes and scores stay.</p>
        <div class="btnrow"><button class="btn ghost pen" data-act="mt-restart">Start again from day 1</button></div>`
-    : st.doneToday ? `<p style="margin:10px 0 0">Today's training is done. Tomorrow: <b>${esc(next.title)}</b>.</p>`
+    : st.doneToday ? `<p style="margin:10px 0 0">Today's training is done. Tomorrow: <b>${esc(next.title)}</b>.</p>${A.next("mentalist")}`
       : st.count ? "" : `<p class="sub" style="margin:10px 0 0">Ten to fifteen minutes a day: learn one idea, drill it, use it on a real person, write a line about it. Day 7 of each week is a small performance.</p>`;
   const list = P.blocks.map((b, i) => {
     const days = P.days.filter((d) => d.block === i);
@@ -229,10 +229,10 @@ export function viewGym(id, level) {
   else if (S.phase === "answer") body = answerHTML(S);
   else body = doneHTML(S);
   const levels = G.levelsOf(id);
-  page(`<p class="small mt0"><a href="#/mentalist/gym">Gym</a></p><h1>${esc(D.name)}</h1>
+  A.show(`<p class="small mt0"><a href="#/mentalist/gym">Gym</a></p><h1>${esc(D.name)}</h1>
     ${levels.length > 1 ? `<div class="chips">${levels.map((l) => `<a class="chip" href="#/gym/${id}/${l}" ${l === level ? 'aria-current="true"' : ""}>Level ${l}</a>`).join("")}</div>` : ""}
     <section class="sheet ${PEN} gym" style="margin-top:12px">${body}</section>
-    ${!S || S.phase === "done" ? `<div class="chips" style="margin-top:12px">${A.chip(D.card)}</div>` : ""}`);
+    ${!S || S.phase === "done" ? `<div class="chips" style="margin-top:12px">${A.chip(D.card)}</div>` : ""}`, "practise", PEN);
   if (S?.phase === "study") {
     A.every(200, () => {
       const left = Math.max(0, S.end - Date.now()), el = document.getElementById("gym-left");

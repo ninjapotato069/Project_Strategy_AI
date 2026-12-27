@@ -40,7 +40,7 @@ RSS = [
     ("Google Research", "https://research.google/blog/rss/", 1.0, False),
     ("Hugging Face", "https://huggingface.co/blog/feed.xml", 1.0, True),
     ("Simon Willison", "https://simonwillison.net/atom/everything/", 1.1, False),
-    ("MIT Technology Review", "https://www.technologyreview.com/topic/artificial-intelligence/feed", 1.1, True),
+    ("MIT Technology Review", "https://www.technologyreview.com/topic/artificial-intelligence/feed", 1.1, False),
     ("The Verge", "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", 1.0, True),
     ("TechCrunch", "https://techcrunch.com/category/artificial-intelligence/feed/", 1.0, True),
     ("VentureBeat", "https://venturebeat.com/category/ai/feed/", 0.9, True),
@@ -50,7 +50,22 @@ RSS = [
     ("Ahead of AI", "https://magazine.sebastianraschka.com/feed", 0.9, True),
     ("NVIDIA", "https://blogs.nvidia.com/feed/", 0.8, False),
     ("AWS Machine Learning", "https://aws.amazon.com/blogs/machine-learning/feed/", 0.7, True),
-    ("Analytics India Magazine", "https://analyticsindiamag.com/feed/", 0.8, True),
+    ("Analytics India Magazine", "https://analyticsindiamag.com/feed/", 0.8, False),
+]
+# business, strategy and India: a lane of its own, so it isn't crowded out by AI stories. (name, url, weight)
+BIZ_RSS = [
+    ("Economic Times Industry", "https://economictimes.indiatimes.com/industry/rssfeeds/13352306.cms", 1.0),
+    ("Economic Times Tech", "https://economictimes.indiatimes.com/tech/rssfeeds/13357270.cms", 0.9),
+    ("ET BFSI", "https://bfsi.economictimes.indiatimes.com/rss/topstories", 1.0),
+    ("Mint Companies", "https://www.livemint.com/rss/companies", 1.0),
+    ("Mint Industry", "https://www.livemint.com/rss/industry", 1.0),
+    ("The Hindu BusinessLine", "https://www.thehindubusinessline.com/companies/feeder/default.rss", 0.9),
+    ("Inc42", "https://inc42.com/feed/", 0.8),
+    ("Harvard Business Review", "https://feeds.feedburner.com/harvardbusiness", 1.2),
+    ("MIT Sloan Management Review", "https://sloanreview.mit.edu/feed/", 1.2),
+    ("McKinsey", "https://www.mckinsey.com/insights/rss", 1.2),
+    ("Knowledge at Wharton", "https://knowledge.wharton.upenn.edu/feed/", 1.0),
+    ("SaaStr", "https://www.saastr.com/feed/", 0.9),
 ]
 HN_QUERIES = ["AI", "LLM", "AI agent", "OpenAI", "Anthropic", "Claude", "Gemini", "GPT", "DeepSeek", "Qwen", "MCP"]
 HF_URL = "https://huggingface.co/api/daily_papers?limit=40"
@@ -70,6 +85,20 @@ MODEL_RE = re.compile(
     r"Kimi[-\s]?K\d[\w.]*|GLM-?\d[\w.]*|MiniMax[-\s]?M\d[\w.]*|Phi-\d[\w.]*|Sora\s?\d|Veo\s?\d[\w.]*|Amazon Ergo(?:\s\d(?:\.\d)?)?|"
     r"Nova\s(?:Pro|Lite|Premier|Micro))\b"
 )
+BIZ_WORDS = re.compile(
+    r"\b(strateg\w*|revenues?|profits?|margins?|growth|markets?|mergers?|acqui\w+|stake|IPO|fund(?:ing|raise)\w*|start-?ups?|unicorns?|"
+    r"CEOs?|CFOs?|boards?|lay-?offs?|hiring|jobs?|econom\w+|GDP|RBI|SEBI|IRDAI|GST|inflation|insur\w+|banks?|banking|lenders?|fintech|"
+    r"retail\w*|e-?commerce|quick commerce|consult\w+|Deloitte|McKinsey|BCG|Bain|EY|KPMG|PwC|Accenture|TCS|Infosys|Wipro|pricing|"
+    r"supply chains?|logistics|manufactur\w+|factor(?:y|ies)|energy|power|oil|gas|refin\w+|solar|EVs?|automakers?|SaaS|cloud|digital|"
+    r"customers?|consumers?|regulat\w+|tariffs?|exports?|investors?|leaders?|leadership|manag\w+|productivity|teams?|workforce)\b", re.I)
+# not worth a headline slot: community posts, market tips, events, puzzles and look-back lists
+NOT_NEWS = re.compile(
+    r"^(show|ask|tell|launch) hn\b|\badvent (day|of)\b|\bhoroscope|\bwebinar|\bgiveaway|\bcrossword|\bchess league|\blive updates?\b|"
+    r"\bstocks? to (buy|watch|sell)|\bshare price|\bsensex\b|\bnifty\b|\bgold (rate|price)s?\b|\bdividend stocks?\b|\bmultibagger|"
+    r"\btop \d+ (stocks|shares|gainers|losers)|\bpodcast:|\bsponsored\b|\bpartner content\b|\bphotos?:|\bin pics\b", re.I)
+LANES = {"ai": 26, "biz": 18}  # headlines kept per lane
+SOURCE_CAP = {"Hacker News": 5, "Hugging Face Papers": 3}  # everyone else: 4
+TITLE_ONLY = {"Simon Willison", "MIT Technology Review", "Analytics India Magazine", "Google Research", "NVIDIA"}  # broad feeds: the title itself must be about AI
 ORGS = {
     "OpenAI": r"\bOpenAI\b", "Anthropic": r"\bAnthropic\b", "Google": r"\bGoogle\b", "DeepMind": r"\bDeepMind\b",
     "Meta": r"\bMeta\b", "Microsoft": r"\bMicrosoft\b", "Nvidia": r"\bN[Vv][Ii][Dd][Ii][Aa]\b", "Apple": r"\bApple\b",
@@ -216,7 +245,7 @@ def collect(fetcher: Fetcher, now: float, ai_check) -> tuple[list[dict], list[di
             link = h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID')}"
             pts, com = h.get("points") or 0, h.get("num_comments") or 0
             items.append({"t": title, "u": link, "s": "Hacker News", "ts": h.get("created_at_i") or now,
-                          "pop": math.log1p(pts) + 0.3 * math.log1p(com), "w": 1.0, "x": ""})
+                          "pop": 0.3 * math.log1p(pts) + 0.1 * math.log1p(com), "w": 1.0, "x": ""})
             hn_n += 1
         if fetcher.fixtures:
             break
@@ -234,7 +263,7 @@ def collect(fetcher: Fetcher, now: float, ai_check) -> tuple[list[dict], list[di
                 continue
             ts = parse_date(p.get("publishedAt") or paper.get("publishedAt")) or now
             items.append({"t": title, "u": f"https://huggingface.co/papers/{pid}", "s": "Hugging Face Papers", "ts": ts,
-                          "pop": math.log1p(paper.get("upvotes") or 0), "w": 0.8,
+                          "pop": 0.25 * math.log1p(paper.get("upvotes") or 0), "w": 0.8,
                           "x": strip_html(paper.get("summary") or p.get("summary") or "")[:300]})
             n += 1
         sources.append({"name": "Hugging Face Papers", "ok": True, "n": n})
@@ -258,6 +287,23 @@ def collect(fetcher: Fetcher, now: float, ai_check) -> tuple[list[dict], list[di
                           "x": r["summary"][:300]})
             n += 1
         sources.append({"name": name, "ok": True, "n": n})
+
+    # business and India feeds: a separate lane, never counted in the AI buzz radar
+    for name, url, weight in BIZ_RSS:
+        key = "biz_" + re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") + ".xml"
+        try:
+            recs = parse_feed(fetcher.get(url, key))
+        except Exception as e:  # noqa: BLE001
+            sources.append({"name": name, "ok": False, "n": 0, "err": str(e)[:120], "l": "biz"})
+            continue
+        n = 0
+        for r in recs[:30]:
+            if not BIZ_WORDS.search(f"{r['title']} {r['summary']}"):
+                continue
+            items.append({"t": r["title"], "u": r["link"], "s": name, "ts": r["ts"] or now, "pop": 1.0, "w": weight,
+                          "x": r["summary"][:300], "l": "biz"})
+            n += 1
+        sources.append({"name": name, "ok": True, "n": n, "l": "biz"})
     return items, sources
 
 
@@ -317,7 +363,38 @@ def tag_item(it: dict, matchers) -> None:
 
 def score(it: dict, now: float) -> float:
     age_h = max(0.0, (now - float(it["ts"])) / 3600)
-    return (1.0 + it.get("pop", 1.0)) * it.get("w", 1.0) * (0.5 ** (age_h / 24))
+    return (1.0 + min(it.get("pop") or 0, 3.0)) * it.get("w", 1.0) * (0.5 ** (age_h / 24))
+
+
+# ------------------------------------------------------------------ choosing headlines
+def words_of(title: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", title.lower()) if len(w) > 2 and w not in STOPWORDS and w not in ("the", "and", "for", "its", "are", "has", "new")}
+
+
+def same_story(a: set[str], b: set[str]) -> bool:
+    """Two headlines about the same thing: most of the shorter one's words appear in the other."""
+    return min(len(a), len(b)) >= 3 and len(a & b) / min(len(a), len(b)) >= 0.7
+
+
+def choose_news(items: list[dict], now: float, ai_check) -> list[dict]:
+    """The headlines to show: two lanes, no community posts or market tips, one headline per story, and no source
+    taking over (each further headline from the same source counts for less)."""
+    out: list[dict] = []
+    for lane, limit in LANES.items():
+        pool = [it for it in items if (it.get("l") or "ai") == lane and not NOT_NEWS.search(it["t"])
+                and not (it["s"] in TITLE_ONLY and not ai_check(it["t"]))]
+        chosen: list[tuple[dict, set[str]]] = []
+        per: dict[str, int] = {}
+        while pool and len(chosen) < limit:
+            best = max(pool, key=lambda it: score(it, now) * 0.6 ** per.get(it["s"], 0))
+            pool.remove(best)
+            w = words_of(best["t"])
+            if per.get(best["s"], 0) >= SOURCE_CAP.get(best["s"], 4) or any(same_story(w, x) for _, x in chosen):
+                continue
+            per[best["s"]] = per.get(best["s"], 0) + 1
+            chosen.append((best, w))
+        out += [{k: it[k] for k in ("h", "t", "u", "s", "terms", "models", "orgs")} | {"ts": int(float(it["ts"])), "l": lane} for it, _ in chosen]
+    return out
 
 
 # ------------------------------------------------------------------ emerging terms
@@ -541,13 +618,14 @@ def main() -> int:
             by_key[k] = it
     items = [it for it in by_key.values() if now - float(it["ts"]) < 14 * 86400 and float(it["ts"]) <= now + 3600]
     items.sort(key=lambda it: -float(it["ts"]))
-    items = items[:900]
+    items = items[:1200]
 
     for it in items:
         tag_item(it, matchers)
 
-    week = [it for it in items if now - float(it["ts"]) < 7 * 86400]
-    prev_week = [it for it in items if 7 * 86400 <= now - float(it["ts"]) < 14 * 86400]
+    radar = [it for it in items if (it.get("l") or "ai") == "ai"]  # what's trending in AI comes from the AI lane only
+    week = [it for it in radar if now - float(it["ts"]) < 7 * 86400]
+    prev_week = [it for it in radar if 7 * 86400 <= now - float(it["ts"]) < 14 * 86400]
 
     def tally(rows, key):
         c: dict[str, int] = {}
@@ -573,16 +651,7 @@ def main() -> int:
             e["def"], e["why"] = d["def"], d.get("why", "")
     emerging = [e for e in emerging if not (auto.get(e["term"].lower()) and auto[e["term"].lower()].get("def") is None)]
 
-    # headlines for the app: last 48 h first, best score, max 6 per source
-    ranked = sorted(items, key=lambda it: -score(it, now))
-    news, per = [], {}
-    for it in ranked:
-        if per.get(it["s"], 0) >= 6:
-            continue
-        per[it["s"]] = per.get(it["s"], 0) + 1
-        news.append({k: it[k] for k in ("h", "t", "u", "s", "terms", "models", "orgs")} | {"ts": int(float(it["ts"]))})
-        if len(news) >= 40:
-            break
+    news = choose_news(items, now, ai_check)
 
     # drop: one per slot; re-runs inside the same slot keep the same drop
     drops = feed_old.get("drops", []) if isinstance(feed_old.get("drops"), list) else []
@@ -604,7 +673,7 @@ def main() -> int:
         "sources": sources,
     }
     write_json(data / "feed.json", feed)
-    write_json(data / "news_archive.json", {"items": [{k: it.get(k) for k in ("h", "t", "u", "s", "ts", "pop", "w", "x")} for it in items]})
+    write_json(data / "news_archive.json", {"items": [{k: it.get(k) for k in ("h", "t", "u", "s", "ts", "pop", "w", "x")} | ({"l": it["l"]} if it.get("l") else {}) for it in items]})
     write_json(data / "state.json", state)
     write_json(data / "auto_terms.json", auto)
     ok = sum(1 for s in sources if s["ok"] and s["n"])

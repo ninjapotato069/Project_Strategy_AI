@@ -316,7 +316,7 @@ rel: Open-weight model; Foundation model
 ## Reasoning model
 aka: LRM, large reasoning model, thinking model, extended thinking
 lvl: 1
-def: An LLM trained, largely with reinforcement learning, to think step by step before answering, spending extra tokens on reasoning. Examples: OpenAI's o-series, DeepSeek-R1, Claude with extended thinking.
+def: An LLM trained, largely with reinforcement learning, to think step by step before answering, spending extra tokens on reasoning. OpenAI's o-series and DeepSeek-R1 made it mainstream; by late 2026 many leading models do it by default and let you set the effort.
 why: Big gains in maths, coding and planning at the cost of latency and tokens. Use for hard multi-step problems, not simple lookups.
 rel: Test-time compute; Chain-of-thought (CoT); RL with verifiable rewards (RLVR)
 
@@ -880,7 +880,7 @@ rel: Tool use; Sandbox
 aka: time horizon, long-running agent
 lvl: 2
 def: An agent working on tasks for many hours or days across many steps. "Time horizon" measures how long a task (in human time) an agent can complete reliably.
-why: METR's 2025 analysis found this horizon doubling roughly every seven months, a striking trend to quote carefully.
+why: METR first found the horizon doubling about every seven months (2019 to 2025); its November 2026 update puts it at about 3.6 months, with wide error bars. Quote it carefully: it's the length of task done half the time, in human hours.
 rel: Context compaction; Agent harness
 
 ## Always-on agent
@@ -1153,7 +1153,7 @@ rel: Responsible AI; ISO/IEC 42001; NIST AI RMF
 aka: AI Act
 lvl: 2
 def: The EU's risk-based AI law (in force August 2024). It banned unacceptable-risk uses from February 2025, set duties for general-purpose AI models from August 2025, and imposes strict rules on high-risk uses such as credit scoring, hiring, and life and health insurance pricing.
-why: Extraterritorial like GDPR. Know the four tiers (unacceptable, high, limited/transparency, minimal) and that a May 2026 Digital Omnibus deal pushed standalone high-risk obligations to December 2027.
+why: Extraterritorial like GDPR. Know the four tiers (unacceptable, high, limited/transparency, minimal) and the new dates: the Digital Omnibus, in force since July 2026, moved stand-alone high-risk duties to December 2027 and those for AI built into products to August 2028.
 rel: General-purpose AI (GPAI) model; AI governance
 
 ## General-purpose AI (GPAI) model

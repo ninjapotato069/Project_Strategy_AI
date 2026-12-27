@@ -1,15 +1,25 @@
 # Project Strategy AI
 
-A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, **B2B SaaS**, **PM, Lean and Six Sigma**, and **data and business analysis** interviews, plus **Speak mode** for answering Big 4 interview questions out loud, a **soft skills** coach, **mental strength** training and a private **thinking partner** for what's on your mind. It installs on your phone's home screen, works offline, and refreshes four times a day.
+A daily, gamified prep app for **AI and agentic AI**, **strategy consulting**, **B2B SaaS**, **PM, Lean and Six Sigma**, and **data and business analysis** interviews, with **mock interviews** that score you, **Speak mode** for answering Big 4 questions out loud, a **soft skills** coach, **mental strength** and **mentalist** training, and a private **thinking partner** for what's on your mind. It installs on your phone's home screen, works offline, and refreshes four times a day.
 
 **Open the app:** https://ninjapotato069.github.io/Project_Strategy_AI/
 **Android app:** [ProjectStrategyAI.apk](https://ninjapotato069.github.io/Project_Strategy_AI/apk/ProjectStrategyAI.apk) (also on the **Me** tab)
 
 <p>
-  <img src="docs/today.png" width="250" alt="Today screen: daily XP run chart, review queue, daily set and the latest drop">
-  <img src="docs/case.png" width="250" alt="A consulting case revealed step by step">
-  <img src="docs/drill.png" width="250" alt="A generated earned-value question with a worked solution">
+  <img src="docs/today.png" width="250" alt="Today: one page of steps that fits the time you have, with finished ones ticked off">
+  <img src="docs/mock.png" width="250" alt="The debrief after a mock interview: a score and what to fix first">
+  <img src="docs/gym.png" width="250" alt="The witness test: a scene to memorise before answering questions about it">
 </p>
+
+## Finding your way around
+
+Five tabs:
+
+- **Today:** one page of steps for today, in order, that fits the time you have (15, 30, 45 or 60 minutes). It mixes due reviews, the daily set, your training programmes, one spoken interview answer and fresh cards. Finish one and the next is one tap away. The page is fixed for the day and starts fresh tomorrow. Below it: your weakest subject, the latest drop and headlines in two lanes, AI, and business with India.
+- **Learn:** search every card, or open a subject. Cards are grouped by category.
+- **Practise:** drills, puzzles and tools, sorted by how long they take.
+- **Interview:** mock interviews, Speak mode, your stories and your history.
+- **Me:** your level, where you stand in each subject (share right in your last 30 answers), badges, settings and backups.
 
 ## What's inside
 
@@ -50,7 +60,7 @@ Plus 305 scenario questions whose four options are about the same length, so you
 
 ## B2B SaaS
 
-**Consulting → B2B SaaS** (the switch at the top of the Consulting tab).
+**Learn → B2B SaaS.**
 
 - **Learn:** 116 cards on how subscription software companies grow, sell, price, keep customers and get valued, with formulas and worked examples. Benchmarks name their source and year.
 - **Interview:** 13 questions SaaS interviewers ask (diagnose a fall in NRR, explain ARR to finance, price an AI feature, choose a go-to-market motion), each with what it tests, a model answer and follow-ups.
@@ -59,14 +69,25 @@ Plus 305 scenario questions whose four options are about the same length, so you
 
 SaaS cards, questions and puzzles also feed the daily sets and drops. Cards live in `content/saas.md`.
 
+## Mock interview
+
+**Interview → Mock.** A timed run with no feedback until the end, for strategy consulting, operations and PM, data and business analysis, AI, or B2B SaaS.
+
+- **Quick (about 10 minutes):** a warm-up question, a role question, a guesstimate and a story from your experience.
+- **Full (about 30 minutes):** adds a second role question, a case (structure, two maths problems, a one-minute recommendation) and your questions for them.
+- **Debrief:** each part shows your answer next to a strong one. Maths and estimates mark themselves, spoken answers get the delivery check, and you rate the content. You get a score out of 100 and the one part to fix first.
+- **Debrief with Claude** sends the whole interview to Claude for a stricter verdict and a rewrite of your weakest answer.
+
+Recent questions aren't repeated, and your last 30 interviews stay on your device. The logic is in `js/mock.js`.
+
 ## Speak mode
 
-**Consulting → Interview**, or **Today → Speak mode**. 57 questions from Big 4 consulting interviews to answer out loud against the clock: fit and motivation, behavioural (STAR), case openers, insurance and operations, and firm-specific sets for Deloitte, EY, KPMG and PwC.
+**Interview → Questions.** 57 questions from Big 4 consulting interviews to answer out loud against the clock: fit and motivation, behavioural (STAR), case openers, insurance and operations, and firm-specific sets for Deloitte, EY, KPMG and PwC.
 
 - Start the clock, dictate with your keyboard's mic (or **Dictate** in Chrome), then tap **Check my answer**. The delivery check covers length, the opening, structure, numbers, ownership ("I" against "we"), fillers and hedges.
 - **Score with Claude** opens Claude with your answer and an interviewer's brief: scores, the two biggest fixes, a stronger version and the next follow-up.
 - Rate each answer and the question comes back tomorrow, in 3 days, or in a week or more. **Practise now** picks what's due first, then the core questions you haven't answered.
-- **Your stories:** your STAR stories and answer outlines are written in a private repository and published here only sealed (`data/stories.sealed.json`: PBKDF2 and AES-256-GCM). Paste your unlock code once on the **Your stories** screen; they open on that device and appear next to the questions they answer.
+- **Your stories:** your STAR stories and answer outlines are written in a private repository and published here only sealed (`data/stories.sealed.json`: PBKDF2 and AES-256-GCM). Paste your unlock code once on the **Stories** screen; they open on that device and appear next to the questions they answer.
 
 Questions live in `content/speak.md`. Your answers stay on your device with the rest of your progress.
 
@@ -81,7 +102,7 @@ Guides live in `content/guides.md` and practices in `content/practice.md`.
 
 ## Mental strength
 
-**Soft skills → Mental strength.** Built for staying steady under pressure and recovering fast; no technique makes anyone unbeatable.
+**Learn → Mental Strength.** Built for staying steady under pressure and recovering fast; no technique makes anyone unbeatable.
 
 - **30-day programme:** one drill a day (5 to 15 minutes) in five six-day blocks: steady the body, control your thoughts, think like a soldier, think like a Stoic, sharpen your edge. A new day unlocks each calendar day after you finish the one before, and each day has a reflection question.
 - **Tools:** a breathing pacer (box breathing and cyclic sighing, with optional vibration so you can close your eyes), Kim's game at three levels (the scout and sniper memory drill), a thought record (Ellis's ABC model, taught by the US Army as ATC) and the Army's after-action review. Records stay on your device.
@@ -91,7 +112,7 @@ The cards are in `content/mind.md` and the programme in `content/mind_plan.md`.
 
 ## Mentalist
 
-**Soft skills → Mentalist** (the switch at the top of the tab). The skills behind mentalism, trained step by step and honestly: nothing in it is psychic.
+**Learn → Mentalist.** The skills behind mentalism, trained step by step and honestly: nothing in it is psychic.
 
 - **Training:** a 42-day programme, one skill a week: notice, remember, calculate, read people, influence, think sharper. Every day has the same four steps (learn, drill, use it today, write a line about it) and takes 10 to 15 minutes. Day 7 of each week is a small performance, and day 42 repeats day 1's tests so you can compare. A new day unlocks each calendar day after you finish the one before.
 - **Gym:** a witness test and spot-the-change with generated scenes, names and faces with generated portraits, word lists, number memory (with the major system), a magic-square trainer, a magician's-choice trainer and 90% confidence ranges on real figures. Levels 1 to 3; your first and best scores are kept for each.
@@ -119,8 +140,8 @@ The key stays on the device and isn't included in exports, so keep a copy in a p
 A GitHub Action runs at about 06:40, 12:40, 18:40 and 22:40 IST. It:
 
 1. Rebuilds the library from `content/*.md`, after writing the day's new questions (with `ANTHROPIC_API_KEY`), turning any words you dropped into cards, and writing insights on any thoughts you sent.
-2. Pulls AI headlines from Hacker News, Hugging Face daily papers, and lab and media feeds.
-3. Matches headlines against the glossary to build the **buzz radar**: concepts in the news, models, companies, and new terms to look up.
+2. Pulls AI headlines from Hacker News, Hugging Face daily papers, and lab and media feeds, and business, strategy and India headlines from a second set of feeds. Community posts, market tips and repeats of the same story are left out, and no source can take over the list.
+3. Matches the AI headlines against the glossary to build the **buzz radar**: concepts in the news, models, companies, and new terms to look up.
 4. Publishes a new **drop**: 11 cards (trending concepts plus a rotation across all eight tracks; mental strength and mentalist cards take turns), led by up to 4 of your new words, plus one case and one guesstimate.
 5. Commits `data/` and deploys to GitHub Pages.
 
@@ -130,7 +151,7 @@ A GitHub Action runs at about 06:40, 12:40, 18:40 and 22:40 IST. It:
 
 ## Drop a word
 
-**Today → Your words → Drop a word.** Type terms you heard (one per line or comma-separated) and tap **Save for the next refresh**. The app files them as a GitHub issue in this repository, which starts a refresh straight away. For each word, the refresh:
+**Today → Drop a word.** Type terms you heard (one per line or comma-separated) and tap **Save for the next refresh**. The app files them as a GitHub issue in this repository, which starts a refresh straight away. For each word, the refresh:
 
 - skips words already in the app and links you to the existing card;
 - writes a card with Claude if the `ANTHROPIC_API_KEY` secret is set, otherwise from Wikipedia, with a recent Hacker News headline when there is one;
@@ -153,7 +174,7 @@ Download the APK on your phone, open it from your downloads, and allow installs 
 
 ## Gamification
 
-XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, streaks with freezes, spaced repetition (five-box Leitner), daily sets, four drops a day, a conversation ladder, a 30-day mental strength programme, a 42-day mentalist programme with a gym, and 47 badges.
+XP and levels on a consulting ladder (Intern to Managing Partner), a daily goal drawn as a run chart, a page of steps to tick off each day, streaks with freezes, spaced repetition (five-box Leitner), daily sets, four drops a day, a conversation ladder, a 30-day mental strength programme, a 42-day mentalist programme with a gym, scored mock interviews, and 50 badges.
 
 ## Add or edit content
 
